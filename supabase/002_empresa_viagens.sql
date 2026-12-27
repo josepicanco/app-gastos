@@ -82,7 +82,8 @@ begin
             and o.natureza in ('transferencia','repasse') and o.valor = -t.valor and o.data between t.data - 1 and t.data + 1)
         limit 1) k
       where g.user_id = v_user and cg.tipo = 'conta' and g.natureza in ('gasto','receita') and not g.revisado and g.chave is not null
-        and lower(g.descricao) ~ 'pix|transf|\mted\M|\mtev\M|\mdoc\M|cr[eé]d|envi') x
+        and lower(g.descricao) ~ 'pix|transf|\mted\M|\mtev\M|\mdoc\M|cr[eé]d|envi'
+        and lower(g.descricao) !~ '^(pix|transferência) (de|para) \S') x
     where u.id = x.id;
 end $$;
 

@@ -25,6 +25,16 @@ export function centavosPonto(t: string): number {
 
 const titulo = (s: string) => s.toLowerCase().replace(/(^|[\s.*/-])(\p{L})/gu, (_, a, b) => a + b.toUpperCase())
 
+/** O Mercado Pago põe tipo e nome juntos, sem separador. Aqui ficam iguais aos dos outros bancos. */
+const TIPOS_MP: [RegExp, string][] = [
+  [/^(?:transferência pix enviada|pix enviado|pagamento com (?:qr )?pix) (?=\S)/i, 'Pix para '],
+  [/^(?:transferência pix recebida|pix recebido) (?=\S)/i, 'Pix de '],
+  [/^pagamento de conta (?=\S)/i, 'Boleto '], [/^pagamento em loja física (?=\S)/i, ''],
+]
+function descricaoMP(d: string): string {
+  const achado = TIPOS_MP.find(([re]) => re.test(d))
+  return achado ? achado[1] + titulo(d.replace(achado[0], '').replace(/^\d{2}\.\d{3}\.\d{3} |\s\d{11}$/g, '').trim()) : d
+}
 /** Descrição curta e sem CPF, banco, agência ou conta de ninguém. */
 export function limparDescricao(d: string): string {
   const [tipo, ...resto] = d.replace(/\s+/g, ' ').trim().split(' - ')
@@ -176,8 +186,7 @@ function lerCSVLivre(texto: string, nome: string): Arquivo | null {
     if (/cart[aã]o|fatura/i.test(nome) || /parcela/i.test(cab.join())) return montarCartao('csv', 'BRL', itens, marcas)
     const datas = itens.map(i => i.data).sort()
     const a = montarConta('csv', 'BRL', itens, marcas, datas[0], datas[datas.length - 1])
-    // dinheiro que só muda de lugar dentro da própria conta
-    if (mp) a.linhas.forEach(l => { if (/^(dinheiro (reservado|retirado)|reserva)/i.test(l.descricao)) l.natureza = 'transferencia' })
+    if (mp) ajustarMP(a.linhas)
     return a
   }
   return null
@@ -221,6 +230,46 @@ export function lerCSV(texto: string, nome: string): Arquivo {
 
 const RE_LANC = new RegExp(`^(\\d{2}) (${MESES.join('|')}) (?:[•·.*]{4} ?\\d{4} )?(.+?) ([-−–]?) ?R\\$ ?([\\d.]+,\\d{2})$`)
 
+/** Na conta Mercado Pago, não é gasto nem entrada: dinheiro guardado em reserva, empréstimo que cai na conta e pagamento devolvido. */
+function ajustarMP(linhas: Linha[]) {
+  const id = (l: Linha) => l.chave.split('|')[0]
+  linhas.forEach(l => {
+    l.descricao = descricaoMP(l.descricao)
+    if (/^(dinheiro (reservado|retirado)|reserva\b|depósito do empréstimo)/i.test(l.descricao)) l.natureza = 'transferencia'
+    if (linhas.some(x => x !== l && id(x) === id(l) && x.centavos === -l.centavos)) { l.natureza = 'transferencia'; l.nota = 'Pagamento devolvido no mesmo extrato.' }
+  })
+}
+
+/** Extrato da conta Mercado Pago em PDF. A descrição ocupa várias linhas, metade acima e metade abaixo da linha com data e valor. */
+function lerExtratoMP(ls: string[], tudo: string): Arquivo {
+  const per = tudo.match(/Per[ií]odo: De (\d{2})-(\d{2})-(\d{4}) al? (\d{2})-(\d{2})-(\d{4})/i)
+  const ini = tudo.match(/Saldo inicial: R\$ ?(-?[\d.]+,\d{2})/i), fim = tudo.match(/Saldo final: R\$ ?(-?[\d.]+,\d{2})/i)
+  if (!per || !ini || !fim) throw new ErroLeitura('Reconheci o Mercado Pago, mas não achei período e saldos neste extrato.')
+  const corpo = ls.slice(ls.findIndex(l => /^DETALHE DOS MOVIMENTOS/i.test(l)) + 1).filter(l => !/^(Data)+ (Descrição)+|^\d+\/\d+$/.test(l))
+  const linhas: Linha[] = []
+  let soltas: string[] = [], saldo = centavosBR(ini[1]), acima = 0, erro = 0
+  const fechar = (sobra: string[]) => { // devolve o que já é da próxima
+    const l = linhas[linhas.length - 1]
+    if (l) l.descricao = [l.descricao, ...sobra.slice(0, acima)].join(' ').trim()
+    return sobra.slice(l ? acima : 0)
+  }
+  for (const l of corpo) {
+    if (/^Data de geração/i.test(l)) break
+    const m = l.match(/^(\d{2})-(\d{2})-(\d{4}) (.*?) ?(\d{6,}) R\$ ?(-?[\d.]+,\d{2}) R\$ ?(-?[\d.]+,\d{2})$/)
+    if (!m) { soltas.push(l); continue }
+    soltas = fechar(soltas)
+    const c = centavosBR(m[6])
+    saldo += c
+    if (saldo !== centavosBR(m[7])) { erro += Math.abs(centavosBR(m[7]) - saldo); saldo = centavosBR(m[7]) }
+    linhas.push({ data: iso(m[3], m[2], m[1]), centavos: c, chave: `${m[5]}|${c}`, descricao: [...soltas, m[4]].join(' ').trim() })
+    acima = soltas.length; soltas = []
+  }
+  if (fechar(soltas).length) erro += 1e6 // descrição que não encaixou em nenhuma linha
+  ajustarMP(linhas); separarIguais(linhas)
+  const inicio = iso(per[3], per[2], per[1]), ate = iso(per[6], per[5], per[4])
+  return { formato: 'pdf', tipoConta: 'conta', moeda: 'BRL', referencia: `extrato:${inicio}:${ate}`, inicio, fim: ate, linhas, marcas: ['mercadopago:conta'], diferenca: erro + Math.abs(centavosBR(fim[1]) - saldo) }
+}
+
 /** Fatura do cartão Mercado Pago (Mercado Livre). */
 function lerFaturaMP(ls: string[], tudo: string): Arquivo {
   const data = (re: RegExp) => { const m = tudo.match(re); return m ? iso(m[3], m[2], m[1]) : null }
@@ -256,16 +305,17 @@ function lerFaturaMP(ls: string[], tudo: string): Arquivo {
   return { formato: 'pdf', tipoConta: 'cartao', moeda: 'BRL', referencia: `fatura:${venc}`, inicio: de ? comAno(de[1], de[2]) : mesAntes, fim: fecha, linhas, diferenca: dif, marcas: ['mercadopago:cartao'] }
 }
 
-/** Fatura do Nubank ou do Mercado Pago em PDF, já convertida em linhas de texto. */
+/** Fatura do Nubank ou do Mercado Pago, ou extrato da conta Mercado Pago, em PDF, já em linhas de texto. */
 export function lerFatura(textos: string[]): Arquivo {
   const ls = textos.map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean)
   const tudo = ls.join('\n')
+  if (/mercado ?pago/i.test(tudo) && /^EXTRATO DE CONTA/im.test(tudo)) return lerExtratoMP(ls, tudo)
   if (/mercado ?pago/i.test(tudo) && /Movimentações|Detalhes de consumo/i.test(tudo) && /Vencimento|Vence em/i.test(tudo) && !/EMISSÃO E ENVIO/.test(tudo)) return lerFaturaMP(ls, tudo)
   const dataLonga = (re: RegExp) => { const m = tudo.match(re); return m && MESES.includes(m[2]) ? iso(m[3], MESES.indexOf(m[2]) + 1, m[1]) : null }
   const venc = dataLonga(/Data de vencimento: (\d{2}) ([A-Z]{3}) (\d{4})/)
   const fecha = dataLonga(/EMISSÃO E ENVIO (\d{2}) ([A-Z]{3}) (\d{4})/)
   const per = tudo.match(/Período vigente: (\d{2}) ([A-Z]{3}) a (\d{2}) ([A-Z]{3})/)
-  if (!venc || !fecha || !per) throw new ErroLeitura('Não reconheci este PDF. Aceito as faturas do Nubank e do Mercado Pago; para a conta, use o OFX ou o CSV.')
+  if (!venc || !fecha || !per) throw new ErroLeitura('Não reconheci este PDF. Aceito as faturas do Nubank e do Mercado Pago e o extrato da conta Mercado Pago; para outra conta, use o OFX ou o CSV.')
   const [aF, mF] = [+fecha.slice(0, 4), +fecha.slice(5, 7)]
   const comAno = (d: string, mes: string) => { const m = MESES.indexOf(mes) + 1; return iso(m > mF ? aF - 1 : aF, m, d) }
   const quadro = tudo.slice(tudo.indexOf('RESUMO DA FATURA ATUAL'))
@@ -292,7 +342,7 @@ export function lerFatura(textos: string[]): Arquivo {
     const pix = ls[i + 1]?.match(/^Total a pagar: R\$ ?[\d.,]+ \(valor da transação de R\$ ?([\d.]+,\d{2})/)
     linhas.push({
       data, centavos: -c, chave: `${base}|${n}`, descricao: pix ? `Pix no crédito para ${titulo(desc)}` : desc,
-      ...(/^(Pagamento em \d|Saldo restante da fatura|Saldo em atraso$|Crédito de atraso$)/.test(desc) ? { natureza: 'transferencia' as const } : { natureza: 'gasto' as const }),
+      ...(/^(Pagamento em \d|Saldo restante da fatura|(Saldo em|Crédito de) (atraso|rotativo)$)/.test(desc) ? { natureza: 'transferencia' as const } : { natureza: 'gasto' as const }),
       ...(pix ? { nota: `R$ ${pix[1]} do Pix mais IOF e juros do cartão.` } : {}),
     })
   })

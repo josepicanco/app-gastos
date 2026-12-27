@@ -53,7 +53,7 @@ export function Importar({ base, ano, aoMudar }: { base: Base; ano: number; aoMu
     const temFatura = base.importacoes.some(i => base.contas.some(c => c.id === i.conta_id && c.tipo === 'cartao' && c.titular === conta.titular && c.moeda === conta.moeda))
     const n = await importar(conta.id, a, classificar(a.linhas, base.regras, base.categorias, conta.titular, temFatura), marcas)
     const partes = [n.novos && `${n.novos} ${n.novos > 1 ? 'novos' : 'novo'}`, n.ligados && `${n.ligados} ${n.ligados > 1 ? 'ligados' : 'ligado'} ao que você já tinha lançado`, n.repetidos && `${n.repetidos} ${n.repetidos > 1 ? 'já estavam' : 'já estava'} aqui`].filter(Boolean)
-    return { nome, desfazer: n.desfazer, texto: `${conta.nome}, ${diaBR(a.inicio)} a ${diaBR(a.fim)}: ${partes.join(', ') || 'sem movimentação'}.${a.diferenca !== undefined ? ' O total da fatura confere.' : ''}` }
+    return { nome, desfazer: n.desfazer, texto: `${conta.nome}, ${diaBR(a.inicio)} a ${diaBR(a.fim)}: ${partes.join(', ') || 'sem movimentação'}.${a.diferenca !== undefined ? a.tipoConta === 'conta' ? ' O saldo confere.' : ' O total da fatura confere.' : ''}` }
   }
   async function receber(arquivos: File[]) {
     setOcupado(true); setRes([])
@@ -61,7 +61,7 @@ export function Importar({ base, ano, aoMudar }: { base: Base; ano: number; aoMu
       let r: Item
       try {
         const a = await ler(f)
-        if (a.diferenca !== undefined && Math.abs(a.diferenca) > 5) throw new ErroLeitura('A soma das linhas não bate com o total da fatura. Nada foi importado.')
+        if (a.diferenca !== undefined && Math.abs(a.diferenca) > 5) throw new ErroLeitura('A soma das linhas não bate com o total do arquivo. Nada foi importado.')
         const candidatas = base.contas.filter(c => c.tipo === a.tipoConta && c.moeda === a.moeda), marcas = await hashMarcas(a.marcas)
         if (!candidatas.length) throw new ErroLeitura(`Crie antes ${a.tipoConta === 'cartao' ? 'um cartão' : 'uma conta'} em ${a.moeda}, em Ajustes.`)
         const certa = candidatas.find(c => c.marcas.some(m => marcas.includes(m))) ?? (a.moeda !== 'BRL' && candidatas.length === 1 ? candidatas[0] : undefined)
@@ -90,7 +90,7 @@ export function Importar({ base, ano, aoMudar }: { base: Base; ano: number; aoMu
     <>
       <section className="cartao">
         <h2>Trazer extratos</h2>
-        <p>Conta: OFX ou CSV. Cartão: fatura em PDF do Nubank ou do Mercado Pago; de outro banco, OFX ou CSV. Pode mandar o mesmo arquivo de novo, nada entra em dobro.</p>
+        <p>Conta: OFX, CSV ou o PDF do Mercado Pago. Cartão: fatura em PDF do Nubank ou do Mercado Pago; de outro banco, OFX ou CSV. Pode mandar o mesmo arquivo de novo, nada entra em dobro.</p>
         <label className="principal soltar">{ocupado ? 'Lendo…' : 'Escolher arquivos'}
           <input type="file" multiple accept=".ofx,.csv,.pdf" disabled={ocupado} onChange={e => { const f = [...e.target.files ?? []]; e.target.value = ''; if (f.length) void receber(f) }} />
         </label>

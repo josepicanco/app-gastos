@@ -53,3 +53,20 @@ it('fatura do Mercado Pago: crédito diminui o gasto, multa é gasto, e o limite
   expect(f.diferenca).toBe(0)
   expect(f.linhas.map(l => [l.descricao, l.centavos, l.natureza])).toEqual([['Pagamento da fatura de janeiro/2026', 3000, 'transferencia'], ['Crédito concedido', 1000, 'gasto'], ['Débito para pagar sua fatura', 1000, 'transferencia'], ['Multa por atraso', -200, 'gasto'], ['Loja B', -8000, 'gasto']])
 })
+it('extrato da conta Mercado Pago em PDF: junta a descrição de várias linhas e confere o saldo', () => {
+  const pdf = (saldo: string) => ['EXTRATO DE CONTA', 'Mercado Pago', 'Periodo: De 01-02-2026 al 28-02-2026', 'Entradas: R$ 130,00', `Saldo inicial: R$ 10,00 Saldo final: R$ ${saldo}`, 'DETALHE DOS MOVIMENTOS', 'Data Descrição ID da operação Valor Saldo',
+    '02-02-2026 Rendimentos 1000001 R$ 1,00 R$ 11,00', 'Pix recebido FULANO', '03-02-2026 DE TAL COMERCIO E 1000002 R$ 100,00 R$ 111,00', 'SERVICOS LTDA', 'Pagamento de conta', '04-02-2026 1000003 R$ -20,00 R$ 91,00', 'ESCOLA EXEMPLO', '1/2', 'DataData DescriçãoDescrição ID da operaçãoID da operação ValorValor SaldoSaldo',
+    'Reembolso de pagamento de', '04-02-2026 1000003 R$ 20,00 R$ 111,00', 'conta ESCOLA EXEMPLO', '05-02-2026 Pagamento Cartão de crédito 1000004 R$ -50,00 R$ 61,00', '06-02-2026 Dinheiro reservado Férias 1000005 R$ -9,00 R$ 52,00', 'Débito por dívida', '07-02-2026 1000006 R$ -2,00 R$ 50,00', 'Empréstimos Mercado Pago', 'Data de geração: 01-03-2026', 'Ajuda']
+  const a = lerFatura(pdf('50,00'))
+  expect([a.tipoConta, a.diferenca, a.inicio, a.fim, a.marcas]).toEqual(['conta', 0, '2026-02-01', '2026-02-28', ['mercadopago:conta']])
+  expect(a.linhas.map(l => [l.descricao, l.centavos, l.natureza])).toEqual([['Rendimentos', 100, undefined], ['Pix de Fulano De Tal Comercio E Servicos Ltda', 10000, undefined], ['Boleto Escola Exemplo', -2000, 'transferencia'], ['Reembolso de pagamento de conta ESCOLA EXEMPLO', 2000, 'transferencia'],
+    ['Pagamento Cartão de crédito', -5000, undefined], ['Dinheiro reservado Férias', -900, 'transferencia'], ['Débito por dívida Empréstimos Mercado Pago', -200, undefined]])
+  expect(classificar(a.linhas, [], [], 'pessoal', true).map(l => l.natureza)).toEqual(['receita', 'receita', 'transferencia', 'transferencia', 'transferencia', 'transferencia', 'gasto'])
+  expect(lerFatura(pdf('51,00')).diferenca).toBe(100)
+})
+
+it('pagamento da fatura cobrado como dívida da conta não vira gasto', () => {
+  const l = (descricao: string) => ({ data: '2026-03-10', descricao, centavos: -1000, chave: descricao })
+  const [a, b] = classificar([l('Débito por dívida Pagamento mínimo da fatura Cartão Exemplo'), l('Débito por dívida Empréstimos Exemplo')], [], [{ id: 'e', nome: 'Empréstimos' }] as any, 'pessoal', true)
+  expect([a.natureza, b.natureza, b.categoria_id]).toEqual(['transferencia', 'gasto', 'e'])
+})
