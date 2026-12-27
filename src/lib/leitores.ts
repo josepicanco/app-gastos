@@ -98,7 +98,7 @@ function montarCartao(formato: 'ofx' | 'csv', moeda: Moeda, itens: { data: strin
   const datas = itens.map(i => i.data).sort(), ini = inicio ?? datas[0], f = fim ?? datas[datas.length - 1]
   return { formato, tipoConta: 'cartao', moeda, referencia: `cartao:${ini}:${f}`, inicio: ini, fim: f, linhas, marcas }
 }
-const RE_PAGO = /pagamento|pagto|\bpgto|cr[ée]dito concedido/i
+const RE_PAGO = /pagamento|pagto|\bpgto|para pagar sua fatura/i
 
 export function lerOFX(texto: string, nome = ''): Arquivo {
   if (!/<OFX>/i.test(texto)) throw new ErroLeitura('Este arquivo não é um OFX válido.')
@@ -226,10 +226,11 @@ function lerFaturaMP(ls: string[], tudo: string): Arquivo {
   const data = (re: RegExp) => { const m = tudo.match(re); return m ? iso(m[3], m[2], m[1]) : null }
   const venc = data(/(?:Vencimento:?|Vence em)[^\d]{0,60}(\d{2})\/(\d{2})\/(\d{4})/i)
   const fecha = data(/Fechamento da fatura:?\s*(\d{2})\/(\d{2})\/(\d{4})/i) ?? data(/Emitid[ao] em:?\s*(\d{2})\/(\d{2})\/(\d{4})/i)
-  const tot = tudo.match(/Total a pagar[^\d]{0,60}([\d.]+,\d{2})/i), de = tudo.match(/Consumos de (\d{2})\/(\d{2}) a \d{2}\/\d{2}/i)
+  const tot = tudo.match(/Total da fatura de[^\n]*\nTotal R\$ ?([\d.]+,\d{2})/i) ?? tudo.match(/Total a pagar[^\d]{0,60}([\d.]+,\d{2})/i), de = tudo.match(/Consumos de (\d{2})\/(\d{2}) a \d{2}\/\d{2}/i)
   if (!venc || !fecha || !tot) throw new ErroLeitura('Reconheci o Mercado Pago, mas não achei vencimento, fechamento ou total nesta fatura.')
   const [aF, mF] = [+fecha.slice(0, 4), +fecha.slice(5, 7)], total = centavosBR(tot[1])
   const comAno = (d: string, m: string) => iso(+m > mF ? aF - 1 : aF, m, d)
+  const nome = (s: string) => /[a-z]/.test(s) ? s : titulo(s)
   const linhas: Linha[] = [], vezes = new Map<string, number>()
   let parte: 'mov' | 'compras' | null = null, soma = 0, pago = 0
   for (const l of ls) {
@@ -245,7 +246,7 @@ function lerFaturaMP(ls: string[], tudo: string): Arquivo {
     vezes.set(base, n)
     linhas.push({
       data: p && +p[2] > 1 ? fecha : dia, centavos: volta ? v : -v, chave: `${base}|${n}`,
-      descricao: p ? `${p[1]} - Parcela ${p[2]}/${p[3]}` : desc, natureza: quita ? 'transferencia' : 'gasto',
+      descricao: p ? `${nome(p[1])} - Parcela ${p[2]}/${p[3]}` : nome(desc), natureza: quita ? 'transferencia' : 'gasto',
     })
   }
   if (!linhas.length) throw new ErroLeitura('Não encontrei lançamentos nesta fatura.')

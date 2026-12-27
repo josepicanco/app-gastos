@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import { classificar } from '../src/lib/classificar'
 import { lerCSV, lerFatura, lerOFX } from '../src/lib/leitores'
+import { consertarLetras } from '../src/lib/pdf'
 import type { Regra } from '../src/lib/tipos'
 
 // Todos os dados abaixo são inventados.
@@ -37,4 +38,18 @@ it('entre pessoal e empresa, e fatura ainda sem detalhe', () => {
   const l = [{ data: '2026-01-01', descricao: 'Pix para Fulano Dôno', centavos: -100, chave: 'a' }, { data: '2026-01-01', descricao: 'Pagamento de fatura', centavos: -100, chave: 'b' }]
   expect(classificar(l, regras, cats, 'empresa', false).map(x => x.natureza)).toEqual(['repasse', 'gasto'])
   expect(classificar(l, regras, cats, 'pessoal', true).map(x => x.natureza)).toEqual(['transferencia', 'transferencia'])
+})
+it('desfaz a troca de letras de algumas faturas do Mercado Pago', () => {
+  const certo = ['Emitido em: 10/02/2026', 'Olá, você fica em dia', 'Data Movimentações Valor em R$', '05/01 LOJA EXEMPLO R$ 1.234,56 78,90']
+  // a tabela da fonte pula a letra ligada "fi": dali em diante cada letra sai como a seguinte
+  const glifos = certo.map(t => t.replace(/fi/g, '\u0001')), ordem = [...new Set(glifos.join(''))], tabela = [...ordem.filter(c => c !== '\u0001'), '#']
+  const saiu = glifos.map(t => [...t].map(c => tabela[ordem.indexOf(c)]).join(''))
+  expect(saiu).not.toEqual(certo)
+  expect(consertarLetras(saiu)).toEqual(certo)
+  expect(consertarLetras(certo)).toEqual(certo)
+})
+it('fatura do Mercado Pago: crédito diminui o gasto, multa é gasto, e o limite não é o total', () => {
+  const f = lerFatura(['Mercado Pago', 'Total a pagar Vence em Limite total', '10/02/2026 R$ 5.000,00', 'R$ 72,00', 'Consumos de 06/01 a 05/02 R$ 80,00', 'Total da fatura de janeiro R$ 40,00', 'Total R$ 72,00', 'Fechamento da fatura 05/02/2026', 'Vencimento: 10/02/2026', 'Movimentações na fatura', '10/01 Pagamento da fatura de janeiro/2026 R$ 30,00', '11/01 Crédito concedido R$ 10,00', '12/01 Débito para pagar sua fatura R$ 10,00', '05/02 Multa por atraso R$ 2,00', 'Cartão Visa [************0000]', '08/01 LOJA B R$ 80,00', 'Total R$ 80,00'])
+  expect(f.diferenca).toBe(0)
+  expect(f.linhas.map(l => [l.descricao, l.centavos, l.natureza])).toEqual([['Pagamento da fatura de janeiro/2026', 3000, 'transferencia'], ['Crédito concedido', 1000, 'gasto'], ['Débito para pagar sua fatura', 1000, 'transferencia'], ['Multa por atraso', -200, 'gasto'], ['Loja B', -8000, 'gasto']])
 })
