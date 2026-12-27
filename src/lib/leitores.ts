@@ -28,8 +28,8 @@ const titulo = (s: string) => s.toLowerCase().replace(/(^|[\s.*/-])(\p{L})/gu, (
 /** Descrição curta e sem CPF, banco, agência ou conta de ninguém. */
 export function limparDescricao(d: string): string {
   const [tipo, ...resto] = d.replace(/\s+/g, ' ').trim().split(' - ')
-  // MEIs aparecem com o número do CNPJ colado no nome
-  const nome = titulo((resto[0] ?? '').replace(/^\d{2}\.\d{3}\.\d{3}\s+/, '').trim())
+  // MEIs aparecem com o CNPJ antes do nome ou o CPF depois
+  const nome = titulo((resto[0] ?? '').replace(/^\d{2}\.\d{3}\.\d{3}\s+|\s+\d{11}$/g, '').trim())
   if (!nome) return tipo.trim()
   const t = tipo.toLowerCase()
   if (t.startsWith('transferência enviada')) return `${t.includes('pix') ? 'Pix' : 'Transferência'} para ${nome}`

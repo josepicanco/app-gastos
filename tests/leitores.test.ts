@@ -28,6 +28,7 @@ describe('extrato da conta', () => {
   })
   it('tira CPF e dados bancários da descrição', () => {
     expect(limparDescricao('Transferência enviada pelo Pix - FULANO DE TAL - •••.111.222-•• - BANCO X Agência: 1 Conta: 2-3')).toBe('Pix para Fulano De Tal')
+    expect(limparDescricao('Transferência enviada pelo Pix - FULANO DE TAL 11122233344 - 11.222.333/0001-44 - BANCO X')).toBe('Pix para Fulano De Tal')
   })
 })
 describe('fatura', () => {
