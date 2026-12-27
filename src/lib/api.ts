@@ -1,0 +1,62 @@
+import { createClient } from '@supabase/supabase-js'
+import type { Arquivo, Categoria, Conta, Importacao, Lancamento, Limite, Natureza, Regra, Viagem } from './tipos'
+import type { Classificada } from './classificar'
+
+export const supa = createClient(import.meta.env.VITE_GASTOS_URL, import.meta.env.VITE_GASTOS_CHAVE)
+type Resp<T> = PromiseLike<{ data: T | null; error: { message: string } | null }>
+async function ok<T>(p: Resp<T>): Promise<T> {
+  const { data, error } = await p
+  if (error) throw new Error(/fetch|network/i.test(error.message) ? 'Sem conexão. Tente de novo.' : error.message)
+  return data as T
+}
+export interface Base { contas: Conta[]; categorias: Categoria[]; limites: Limite[]; regras: Regra[]; importacoes: Importacao[]; viagens: Viagem[] }
+export async function carregarBase(): Promise<Base> {
+  const [contas, categorias, limites, regras, importacoes, viagens] = await Promise.all([
+    ok<Conta[]>(supa.from('gastos_contas').select('id,nome,tipo,moeda,titular,marcas').order('criado_em').order('nome')),
+    ok<Categoria[]>(supa.from('gastos_categorias').select('id,nome,ordem').order('ordem').order('nome')),
+    ok<Limite[]>(supa.from('gastos_limites').select('categoria_id,moeda,valor')),
+    ok<Regra[]>(supa.from('gastos_regras').select('padrao,categoria_id,natureza,titular')),
+    ok<Importacao[]>(supa.from('gastos_importacoes').select('id,conta_id,referencia,formato,inicio,fim,novos').order('fim')),
+    ok<Viagem[]>(supa.from('gastos_viagens').select('id,nome,inicio,fim,cotacoes,nota').order('inicio')),
+  ])
+  if (!contas.length) throw new Error('Este login não tem acesso ao app de gastos.')
+  const peso = (c: Conta) => (c.titular === 'empresa' ? 100 : 0) + ['BRL', 'ARS', 'USD', 'UYU'].indexOf(c.moeda) * 10 + ['dinheiro', 'cartao', 'conta'].indexOf(c.tipo) // real antes de peso
+  contas.sort((a, b) => peso(a) - peso(b))
+  return { contas, categorias, limites, regras, importacoes, viagens }
+}
+const CAMPOS = 'id,conta_id,data,descricao,valor,natureza,categoria_id,chave,par_id,nota,viagem_id,aguarda'
+export const carregarViagem = async (id: string) => (await ok<Lancamento[]>(supa.from('gastos_lancamentos').select(CAMPOS).eq('viagem_id', id).order('data', { ascending: false }).order('id'))).map(l => ({ ...l, valor: Number(l.valor) }))
+export async function carregarAno(ano: number): Promise<Lancamento[]> {
+  const tudo: Lancamento[] = []
+  for (let de = 0; ; de += 1000) { // a API devolve no máximo 1000 por vez
+    const parte = await ok<Lancamento[]>(supa.from('gastos_lancamentos').select(CAMPOS)
+      .gte('data', `${ano}-01-01`).lte('data', `${ano}-12-31`).order('data', { ascending: false }).order('id').range(de, de + 999))
+    tudo.push(...parte.map(l => ({ ...l, valor: Number(l.valor) })))
+    if (parte.length < 1000) return tudo
+  }
+}
+/** Só o hash sai do aparelho: o número da conta não é guardado. */
+export async function hashMarcas(marcas: string[]): Promise<string[]> {
+  const { data } = await supa.auth.getSession()
+  return Promise.all(marcas.map(async m => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${data.session?.user.id}|${m}`)))].slice(0, 16).map(b => b.toString(16).padStart(2, '0')).join('')))
+}
+export const desfazerImportacao = (id: string) => ok(supa.rpc('gastos_desfazer_importacao', { p_id: id }))
+export const importar = (conta: string, a: Arquivo, itens: Classificada[], marcas: string[]) =>
+  ok<{ novos: number; repetidos: number; ligados: number; desfazer: string | null }>(supa.rpc('gastos_importar', {
+    p_conta: conta, p_referencia: a.referencia, p_formato: a.formato, p_inicio: a.inicio, p_fim: a.fim, p_marcas: marcas,
+    p_itens: itens.map(i => ({ data: i.data, descricao: i.descricao, valor: (i.centavos / 100).toFixed(2), natureza: i.natureza, categoria_id: i.categoria_id, chave: i.chave, saque: !!i.saque, nota: i.nota ?? null })),
+  }))
+export const salvarManual = (l: { conta_id: string; data: string; descricao: string; valor: number; natureza: Natureza; categoria_id: string | null }) =>
+  ok(supa.from('gastos_lancamentos').insert(l))
+export const mudarManual = (id: string, l: Partial<Lancamento>) => ok(supa.from('gastos_lancamentos').update(l).eq('id', id))
+export const apagarManual = (l: Lancamento) => ok(supa.from('gastos_lancamentos').delete().in('id', l.par_id ? [l.id, l.par_id] : [l.id]).is('chave', null))
+export const registrarSaque = (conta: string, data: string, valor: number) => ok(supa.rpc('gastos_registrar_saque', { p_conta: conta, p_data: data, p_valor: valor }))
+export const classificarNoBanco = (id: string, categoria: string | null, natureza: Natureza, padrao: string | null) =>
+  ok<number>(supa.rpc('gastos_classificar', { p_id: id, p_categoria: categoria, p_natureza: natureza, p_padrao: padrao }))
+export const definirLimite = (categoria_id: string, moeda: string, valor: number | null) => valor
+  ? ok(supa.from('gastos_limites').upsert({ categoria_id, moeda, valor }, { onConflict: 'categoria_id,moeda' }))
+  : ok(supa.from('gastos_limites').delete().eq('categoria_id', categoria_id).eq('moeda', moeda))
+export const criarCategoria = (nome: string) => ok(supa.from('gastos_categorias').insert({ nome, ordem: 90 }))
+export const criarConta = (nome: string, tipo: string, moeda: string, titular: string) => ok(supa.from('gastos_contas').insert({ nome, tipo, moeda, titular }))
+// Só neste aparelho: o mesmo login serve a outros sistemas e eles continuam abertos.
+export const sair = () => supa.auth.signOut({ scope: 'local' })

@@ -1,0 +1,88 @@
+:root {
+  color-scheme: light dark;
+  --fundo: light-dark(#eef1ec, #101512); --papel: light-dark(#fff, #1a211d); --campo: light-dark(#f4f6f2, #232c27);
+  --tinta: light-dark(#17211b, #e9efe9); --fraca: light-dark(#5a675f, #9dada3); --linha: light-dark(#dbe1d9, #2f3a34);
+  --acao: light-dark(#17603f, #7fd3a8); --sobre-acao: light-dark(#fff, #0d2419);
+  --cartao: light-dark(#6a45b8, #b197f0); --conta: light-dark(#17719c, #6dbfe6); --dinheiro: light-dark(#b56a00, #eeb04f);
+  --alerta: light-dark(#b3321b, #ff9a83);
+  font: 16px/1.45 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+* { box-sizing: border-box; margin: 0 }
+body { background: var(--fundo); color: var(--tinta); -webkit-text-size-adjust: 100% }
+button, input, select { font: inherit; color: inherit }
+button { min-height: 44px; border: 1px solid var(--linha); border-radius: 10px; background: var(--papel); padding: 0 14px; cursor: pointer; touch-action: manipulation }
+button:disabled { opacity: .45; cursor: default }
+:focus-visible { outline: 3px solid var(--acao); outline-offset: 2px }
+input, select { width: 100%; min-height: 46px; padding: 0 12px; border: 1px solid var(--linha); border-radius: 10px; background: var(--campo) }
+label { display: grid; gap: 4px; font-size: .9rem; color: var(--fraca) } label > input, label > select { color: var(--tinta); font-size: 1rem }
+form { display: grid; gap: 14px }
+ul, ol { list-style: none; padding: 0 }
+h1 { font-size: 1.15rem } h2 { font-size: 1.05rem } h3 { font-size: .85rem; color: var(--fraca); font-weight: 600 }
+small { color: var(--fraca); font-size: .85rem }
+svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
+.num, strong { font-variant-numeric: tabular-nums; white-space: nowrap }
+.icone { border: 0; background: none; width: 44px; padding: 0; display: grid; place-items: center }
+.principal { background: var(--acao); color: var(--sobre-acao); border: 0; font-weight: 650; min-height: 50px }
+.texto { border: 0; background: none; color: var(--acao); font-weight: 600 }
+.perigo { color: var(--alerta) } .erro { color: var(--alerta) } .salvo { color: var(--acao); min-height: 1.5em }
+.vazio { color: var(--fraca); padding: 12px 0 }
+
+.topo, main { max-width: 640px; margin: 0 auto }
+.topo { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; min-height: 56px; padding: env(safe-area-inset-top) 8px 0; background: var(--fundo) }
+.topo h1 { flex: 1; text-align: center } .topo h1::first-letter { text-transform: uppercase }
+main { padding: 4px 14px calc(100px + env(safe-area-inset-bottom)); display: grid; gap: 14px }
+main > *, .cartao > * { min-width: 0 }
+.cartao { background: var(--papel); border-radius: 16px; padding: 16px; display: grid; gap: 12px }
+.cab { display: flex; justify-content: space-between; align-items: center; gap: 12px }
+
+nav { position: fixed; inset: auto 0 0; z-index: 3; display: grid; grid-template-columns: 1fr 1fr 72px 1fr 1fr; max-width: 640px; margin: 0 auto; background: var(--papel); border-top: 1px solid var(--linha); padding: 4px 6px calc(4px + env(safe-area-inset-bottom)) }
+nav button { border: 0; background: none; padding: 4px 0; min-height: 54px; display: grid; justify-items: center; gap: 1px; font-size: .75rem; color: var(--fraca) }
+nav [aria-current] { color: var(--acao); font-weight: 650 }
+nav button.mais { place-content: center; background: var(--acao); color: var(--sobre-acao); border-radius: 18px; margin: 0 6px }
+
+.opcoes { display: flex; background: var(--campo); border-radius: 12px; padding: 3px; gap: 3px }
+main > .opcoes { background: light-dark(#e0e6de, #1a211d) }
+.opcoes button { flex: 1; border: 0; background: none; min-height: 40px; padding: 0 12px; color: var(--fraca); white-space: nowrap }
+.opcoes [aria-pressed=true] { background: var(--papel); color: var(--tinta); font-weight: 650; box-shadow: 0 1px 3px #0002 }
+main > .opcoes [aria-pressed=true] { background: light-dark(#fff, #2f3a34) }
+
+.total p { color: var(--fraca) } .mais { color: var(--acao) } .total > strong { font-size: clamp(1.9rem, 9vw, 2.6rem); line-height: 1.1; letter-spacing: -.02em } .menor { font-size: .9rem }
+.placar { display: grid; grid-template-columns: 1fr 1fr; gap: 8px } dt { font-size: .85rem; color: var(--fraca) } dd { margin: 0; font-weight: 650; font-variant-numeric: tabular-nums; font-size: 1.1rem; white-space: nowrap }
+.ponto { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 6px }
+.ponto.cartao { padding: 0; background: var(--cartao) } .ponto.conta { background: var(--conta) } .ponto.dinheiro { background: var(--dinheiro) } .ponto { flex: none }
+
+.viagem { grid-template-columns: 1fr auto; align-items: center; border: 0; text-align: left; font-weight: 600 } .aviso-viagem { font-size: .9rem; border-left: 3px solid var(--dinheiro); padding-left: 10px }
+.contas b { display: block; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap }
+.legenda { display: flex; align-items: center; gap: 6px; font-size: .85rem; color: var(--fraca) } .legenda i { width: 12px; height: 8px; border-radius: 3px } .legenda i + i, .legenda .barra-saiu { margin-left: 10px }
+.barra-entrou { background: var(--acao) } .barra-saiu { background: var(--dinheiro) } .duas { display: grid; gap: 3px } .duas i { height: 7px; border-radius: 3px; min-width: 1px }
+.so-leitor { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+
+.categorias { display: grid; gap: 2px; margin: 0 -8px } .categorias li > * { width: 100%; display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; padding: 8px; border: 0; background: none; text-align: left }
+.categorias [aria-pressed=true] { background: var(--campo) }
+.barra { grid-column: 1/-1; height: 6px; border-radius: 3px; background: var(--campo); overflow: hidden } .barra i { display: block; height: 100%; border-radius: 3px; background: var(--acao) } .barra .passou { background: var(--alerta) }
+.categorias [aria-pressed=true] .barra { background: var(--linha) }
+.aviso { grid-column: 1/-1; font-size: .85rem; color: var(--fraca) } .aviso.passou { color: var(--alerta) }
+.meses button { width: 100%; border: 0; background: none; padding: 0; display: grid; grid-template-columns: 36px 1fr 104px; gap: 10px; align-items: center; text-align: left; min-height: 48px } .meses .barra { grid-column: auto; height: 10px } .meses .num { display: grid; text-align: right; font-size: .85rem; line-height: 1.35 }
+
+.dia { display: grid; gap: 2px } .dia li button { width: calc(100% + 16px); margin: 0 -8px; padding: 8px; border: 0; background: none; display: flex; align-items: center; gap: 6px; text-align: left }
+.desc { flex: 1; min-width: 0; overflow-wrap: anywhere; line-height: 1.3 } .desc small { display: block }
+.num.entra { color: var(--acao) } .num.transferencia { color: var(--fraca) }
+
+.folha { width: min(640px, 100%); max-width: none; max-height: 92dvh; margin: auto auto 0; border: 0; padding: 0; border-radius: 20px 20px 0 0; background: var(--papel); color: var(--tinta) } .folha::backdrop { background: #0008 }
+.folha-corpo { padding: 12px 16px calc(20px + env(safe-area-inset-bottom)); display: grid; gap: 14px } .folha-corpo > * { min-width: 0 }
+.folha header { display: flex; justify-content: space-between; align-items: center; gap: 8px } .folha h2 { overflow-wrap: anywhere }
+.valor { grid-template-columns: auto 1fr; align-items: center; gap: 10px; font-size: 1.4rem } .valor input { font-size: 2rem; min-height: 64px; font-weight: 650 }
+.lado { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; align-items: end } .lado > * { min-width: 0 }
+.fichas { border: 0; padding: 0; min-width: 0; display: flex; flex-wrap: wrap; gap: 8px } .fichas legend { font-size: .9rem; color: var(--fraca); margin-bottom: 6px; padding: 0 }
+.fichas button { border-radius: 22px } .fichas [aria-pressed=true] { background: var(--acao); color: var(--sobre-acao); border-color: transparent }
+.resumo-lanc { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; color: var(--fraca) } .resumo-lanc strong { font-size: 1.5rem; color: var(--tinta) }
+.marcar { grid-template-columns: 24px 1fr; align-items: start; gap: 10px } .marcar input { min-height: 0; width: 22px; height: 22px; accent-color: var(--acao) } .marcar span { overflow-wrap: anywhere }
+
+.soltar { position: relative; display: grid; place-items: center; border-radius: 10px; font-size: 1rem; cursor: pointer } .soltar input { position: absolute; inset: 0; opacity: 0; min-height: 0; height: 100%; cursor: pointer } .soltar:focus-within { outline: 3px solid var(--acao); outline-offset: 2px }
+.resultados { display: grid; gap: 10px } .resultados:empty { display: none } .resultados strong { display: block; white-space: normal; overflow-wrap: anywhere }
+.cobre { display: grid; gap: 6px } .cobre ol { display: grid; grid-template-columns: repeat(12, 1fr); gap: 4px } .cobre li { text-align: center; padding: 6px 0; border-radius: 6px; font-size: .8rem; font-weight: 650 } .cobre abbr { text-decoration: none } .cobre p { font-size: .9rem; color: var(--fraca) }
+.cobre .tem { background: var(--acao); color: var(--sobre-acao) } .cobre .parte { background: linear-gradient(0deg, color-mix(in srgb, var(--acao) 35%, transparent) 50%, transparent 50%), var(--campo) } .cobre .falta { border: 1px dashed var(--alerta); color: var(--alerta) } .cobre .futuro { color: var(--fraca); opacity: .5 }
+.limites { display: grid; gap: 8px } .limites label { grid-template-columns: 1fr 170px; align-items: center; color: var(--tinta); font-size: 1rem } .prefixo { display: flex; align-items: center; gap: 8px; color: var(--fraca) } .prefixo input { text-align: right; color: var(--tinta) }
+.lista-simples li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--linha) } .lista-simples li > span { min-width: 0; overflow-wrap: anywhere } .lista-simples li > span + span { color: var(--fraca); flex: none; max-width: 60% }
+.entrar { max-width: 400px; padding: 18vh 24px 40px } .entrar h1 { font-size: 2.2rem; letter-spacing: -.02em }
+@media (prefers-reduced-motion: no-preference) { .barra i { transition: width .25s } .folha[open] { animation: sobe .18s ease-out } @keyframes sobe { from { transform: translateY(24px); opacity: .5 } } }

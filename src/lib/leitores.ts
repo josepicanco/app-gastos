@@ -1,0 +1,305 @@
+import type { Arquivo, Linha, Moeda } from './tipos'
+
+export class ErroLeitura extends Error {}
+
+const MESES = ['JAN', 'FEV', 'MAR', 'ABR', 'MAI', 'JUN', 'JUL', 'AGO', 'SET', 'OUT', 'NOV', 'DEZ']
+const p2 = (n: number | string) => String(n).padStart(2, '0')
+const iso = (a: number | string, m: number | string, d: number | string) => `${a}-${p2(m)}-${p2(d)}`
+const ultimoDia = (a: number, m: number) => new Date(Date.UTC(a, m, 0)).getUTCDate()
+
+/** "1.234,56" ou "−R$ 10,00" em centavos, sem passar por ponto flutuante */
+export function centavosBR(t: string): number {
+  const neg = /[-−–]/.test(t)
+  const m = t.replace(/[^\d,]/g, '').match(/^(\d+),(\d{2})$/)
+  if (!m) throw new ErroLeitura(`Valor não reconhecido: ${t}`)
+  const c = Number(m[1]) * 100 + Number(m[2])
+  return neg ? -c : c
+}
+export function centavosPonto(t: string): number {
+  if (t.includes(',')) return centavosBR(t) // Caixa e outros usam vírgula
+  const m = t.trim().match(/^([+-]?)(\d+)(?:\.(\d{1,2})\d*)?$/)
+  if (!m) throw new ErroLeitura(`Valor não reconhecido: ${t}`)
+  const c = Number(m[2]) * 100 + Number((m[3] ?? '').padEnd(2, '0'))
+  return m[1] === '-' ? -c : c
+}
+
+const titulo = (s: string) => s.toLowerCase().replace(/(^|[\s.*/-])(\p{L})/gu, (_, a, b) => a + b.toUpperCase())
+
+/** Descrição curta e sem CPF, banco, agência ou conta de ninguém. */
+export function limparDescricao(d: string): string {
+  const [tipo, ...resto] = d.replace(/\s+/g, ' ').trim().split(' - ')
+  // MEIs aparecem com o número do CNPJ colado no nome
+  const nome = titulo((resto[0] ?? '').replace(/^\d{2}\.\d{3}\.\d{3}\s+/, '').trim())
+  if (!nome) return tipo.trim()
+  const t = tipo.toLowerCase()
+  if (t.startsWith('transferência enviada')) return `${t.includes('pix') ? 'Pix' : 'Transferência'} para ${nome}`
+  if (t.startsWith('transferência recebida')) return `${t.includes('pix') ? 'Pix' : 'Transferência'} de ${nome}`
+  if (t.startsWith('pagamento de boleto')) return `Boleto ${nome}`
+  if (t.startsWith('compra no débito')) return nome
+  if (t.startsWith('valor adicionado')) return tipo.trim()
+  return `${tipo.trim()}: ${nome}`
+}
+
+/** Pix no crédito: o valor entra na conta e sai no mesmo dia, e a compra já está na fatura. Marca o par como transferência. */
+function marcarPixNoCredito(brutas: string[], linhas: Linha[]) {
+  linhas.forEach((l, i) => {
+    if (!/^valor adicionado na conta por cartão/i.test(brutas[i])) return
+    l.natureza = 'transferencia'
+    const par = linhas.find((x, j) => !x.natureza && x.data === l.data && x.centavos === -l.centavos && /^(transferência enviada|pagamento)/i.test(brutas[j]))
+    if (par) { par.natureza = 'transferencia'; par.nota = 'Pix no crédito: conta como gasto na fatura do cartão.' }
+  })
+}
+
+/** Alguns bancos repetem ou não mandam o identificador. */
+function separarIguais(linhas: Linha[]) {
+  const vezes = new Map<string, number>()
+  linhas.forEach(l => { const n = (vezes.get(l.chave) ?? 0) + 1; vezes.set(l.chave, n); if (n > 1) l.chave += `#${n}` })
+}
+
+function montarConta(formato: 'ofx' | 'csv', moeda: Moeda, itens: { data: string; bruta: string; centavos: number; id: string }[], marcas: string[], inicio?: string, fim?: string): Arquivo {
+  if (!itens.length && !inicio) throw new ErroLeitura('O arquivo não tem nenhuma movimentação.')
+  // o OFX acrescenta ":reversal" ao identificador do CSV; aqui os dois formatos ficam com a mesma chave
+  const puro = (id: string) => id.replace(/:.*$/, '')
+  const contagem = new Map<string, number>()
+  itens.forEach(i => contagem.set(puro(i.id), (contagem.get(puro(i.id)) ?? 0) + 1))
+  const linhas: Linha[] = itens.filter(i => i.centavos !== 0).map(i => ({
+    data: i.data, descricao: limparDescricao(i.bruta), centavos: i.centavos,
+    chave: puro(i.id) + (contagem.get(puro(i.id))! > 1 ? (i.centavos < 0 ? ':saida' : ':entrada') : ''),
+    ...(/\bsaque\b/i.test(i.bruta) && i.centavos < 0 ? { saque: true } : {}),
+  }))
+  separarIguais(linhas)
+  marcarPixNoCredito(itens.filter(i => i.centavos !== 0).map(i => i.bruta), linhas)
+  const datas = itens.map(i => i.data).sort()
+  let ini = inicio ?? datas[0], f = fim ?? datas[datas.length - 1]
+  if (!inicio) { // o CSV do Nubank é sempre de meses fechados
+    ini = ini.slice(0, 8) + '01'
+    f = f.slice(0, 8) + p2(ultimoDia(+f.slice(0, 4), +f.slice(5, 7)))
+  }
+  return { formato, tipoConta: 'conta', moeda, referencia: `extrato:${ini}:${f}`, inicio: ini, fim: f, linhas, marcas }
+}
+
+const digitos = (s: string) => s.replace(/\D/g, '').replace(/^0+/, '')
+const marcaBanco = (banco: string, conta: string) => digitos(conta) ? [`banco:${digitos(banco) || banco.toLowerCase()}:${digitos(conta)}`] : []
+/** O Nubank põe no nome do arquivo o número da conta (pessoal) ou um código fixo dela (empresa). */
+function marcaNome(nome: string): string[] {
+  const n = nome.match(/^NU_(\d+)_/), u = nome.match(/^([\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12})-\d{4}/i)
+  return n ? marcaBanco('260', n[1]) : u ? [`arquivo:${u[1].toLowerCase()}`] : []
+}
+
+/** Cartão em OFX ou CSV: compra é o sinal que mais aparece, porque cada banco usa um. */
+function montarCartao(formato: 'ofx' | 'csv', moeda: Moeda, itens: { data: string; bruta: string; centavos: number; id: string }[], marcas: string[], inicio?: string, fim?: string): Arquivo {
+  if (!itens.length) throw new ErroLeitura('O arquivo não tem nenhuma movimentação.')
+  const compra = itens.filter(i => i.centavos < 0).length >= itens.length / 2 ? 1 : -1
+  const linhas: Linha[] = itens.filter(i => i.centavos).map(i => ({
+    data: i.data, descricao: i.bruta, centavos: i.centavos * compra, chave: i.id,
+    natureza: i.centavos * compra > 0 && RE_PAGO.test(i.bruta) ? 'transferencia' : 'gasto',
+  }))
+  separarIguais(linhas)
+  const datas = itens.map(i => i.data).sort(), ini = inicio ?? datas[0], f = fim ?? datas[datas.length - 1]
+  return { formato, tipoConta: 'cartao', moeda, referencia: `cartao:${ini}:${f}`, inicio: ini, fim: f, linhas, marcas }
+}
+const RE_PAGO = /pagamento|pagto|\bpgto|cr[ée]dito concedido/i
+
+export function lerOFX(texto: string, nome = ''): Arquivo {
+  if (!/<OFX>/i.test(texto)) throw new ErroLeitura('Este arquivo não é um OFX válido.')
+  const campo = (b: string, n: string) => b.match(new RegExp(`<${n}>([^<\\r\\n]*)`, 'i'))?.[1].trim() ?? ''
+  const data = (t: string) => iso(t.slice(0, 4), t.slice(4, 6), t.slice(6, 8))
+  const desfaz = (t: string) => t.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
+  const moeda = campo(texto, 'CURDEF') || 'BRL'
+  if (!['BRL', 'ARS', 'USD', 'UYU'].includes(moeda)) throw new ErroLeitura(`Moeda ${moeda} ainda não é aceita.`)
+  const itens = [...texto.matchAll(/<STMTTRN>([\s\S]*?)<\/STMTTRN>/gi)].map(([, b]) => {
+    const d = data(campo(b, 'DTPOSTED')), v = campo(b, 'TRNAMT'), m = desfaz(campo(b, 'MEMO') || campo(b, 'NAME') || 'Movimentação')
+    return { data: d, bruta: m, centavos: centavosPonto(v), id: campo(b, 'FITID') || `${d}|${v}|${m}` }
+  })
+  const i = campo(texto, 'DTSTART'), f = campo(texto, 'DTEND'), banco = campo(texto, 'BANKID') || campo(texto, 'FID') || campo(texto, 'ORG')
+  const marcas = [...marcaBanco(banco, campo(texto, 'ACCTID')), ...marcaNome(nome)]
+  if (/<CREDITCARDMSGSRSV1>/i.test(texto)) {
+    if (/nu pagamentos/i.test(texto)) throw new ErroLeitura('Para a fatura do Nubank, use o PDF.')
+    return montarCartao('ofx', moeda as Moeda, itens.map(x => ({ ...x, bruta: x.bruta.trim() })), marcas, i ? data(i) : undefined, f ? data(f) : undefined)
+  }
+  return montarConta('ofx', moeda as Moeda, itens, marcas, i ? data(i) : undefined, f ? data(f) : undefined)
+}
+
+function lerLinhas(texto: string, sep = ','): string[][] {
+  const linhas: string[][] = [[]]
+  let campo = '', aspas = false
+  const t = texto.replace(/^\uFEFF/, '')
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i]
+    if (aspas) { if (c === '"') { if (t[i + 1] === '"') { campo += '"'; i++ } else aspas = false } else campo += c }
+    else if (c === '"') aspas = true
+    else if (c === sep) { linhas[linhas.length - 1].push(campo); campo = '' }
+    else if (c === '\n') { linhas[linhas.length - 1].push(campo); campo = ''; linhas.push([]) }
+    else if (c !== '\r') campo += c
+  }
+  linhas[linhas.length - 1].push(campo)
+  return linhas.filter(l => l.some(c => c.trim()))
+}
+export function lerTabela(texto: string): Record<string, string>[] {
+  const [cab, ...corpo] = lerLinhas(texto)
+  return (corpo ?? []).map(l => Object.fromEntries(cab.map((n, i) => [n.trim(), l[i] ?? ''])))
+}
+
+const DATA = /^(?:(\d{2})[/.-](\d{2})[/.-](\d{4}|\d{2})|(\d{4})-(\d{2})-(\d{2}))\b/
+function dataLivre(t: string): string | null {
+  const m = t.trim().match(DATA)
+  return !m ? null : m[4] ? iso(m[4], m[5], m[6]) : iso(m[3].length === 2 ? '20' + m[3] : m[3], m[2], m[1])
+}
+const valorLivre = (t: string) => {
+  const s = t.replace(/R\$|\s/g, '')
+  if (!/\d/.test(s)) return 0
+  if (/,\d{1,2}$/.test(s)) return centavosBR(/,\d$/.test(s) ? s + '0' : s)
+  return /^[-+]?[\d.]+$/.test(s) ? centavosPonto(/\.\d{3}$/.test(s) ? s.replace(/\./g, '') : s) : NaN
+}
+
+/** CSV de qualquer banco: procura as colunas de data, descrição e valor. Devolve null se não achar. */
+function lerCSVLivre(texto: string, nome: string): Arquivo | null {
+  const amostra = texto.slice(0, 3000), sep = (amostra.match(/;/g)?.length ?? 0) > (amostra.match(/,/g)?.length ?? 0) ? ';' : amostra.includes('\t') ? '\t' : ','
+  const ls = lerLinhas(texto, sep), limpo = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').trim().toLowerCase()
+  const acha = (cab: string[], re: RegExp) => cab.findIndex(c => re.test(c))
+  for (let n = 0; n < Math.min(20, ls.length); n++) {
+    const cab = ls[n].map(limpo)
+    const cd = acha(cab, /^(data|date|release_date|dt)/), cv = acha(cab, /^(valor|value|amount|transaction_net_amount|montante)/), ct = acha(cab, /^(desc|hist|lancamento|titulo|title|estabelecimento|transaction_type|detalhe|movimenta)/)
+    const ce = acha(cab, /^(credito|entrada)/), cs = acha(cab, /^(debito|saida)/), ci = acha(cab, /^(reference_id|id$|identificador|documento|nr\.? ?doc)/)
+    if (cd < 0 || ct < 0 || (cv < 0 && (ce < 0 || cs < 0))) continue
+    const mp = cab.includes('transaction_net_amount')
+    const itens = ls.slice(n + 1).flatMap(l => {
+      const data = dataLivre(l[cd] ?? ''); if (!data) return []
+      const centavos = cv >= 0 ? valorLivre(l[cv] ?? '') : Math.abs(valorLivre(l[ce] ?? '')) - Math.abs(valorLivre(l[cs] ?? ''))
+      const bruta = (l[ct] ?? '').replace(/\s+/g, ' ').trim() || 'Movimentação'
+      if (Number.isNaN(centavos)) throw new ErroLeitura(`Valor não reconhecido: ${l[cv]}`)
+      if (!centavos || /^saldo\b/i.test(bruta)) return []
+      return [{ data, bruta, centavos, id: mp && l[ci] ? `${l[ci]}|${centavos}` : `${data}|${centavos}|${bruta.toLowerCase()}|${ci >= 0 ? l[ci] : ''}` }]
+    })
+    if (!itens.length) return null
+    const marcas = mp ? ['mercadopago:conta'] : marcaNome(nome)
+    if (/cart[aã]o|fatura/i.test(nome) || /parcela/i.test(cab.join())) return montarCartao('csv', 'BRL', itens, marcas)
+    const datas = itens.map(i => i.data).sort()
+    const a = montarConta('csv', 'BRL', itens, marcas, datas[0], datas[datas.length - 1])
+    // dinheiro que só muda de lugar dentro da própria conta
+    if (mp) a.linhas.forEach(l => { if (/^(dinheiro (reservado|retirado)|reserva)/i.test(l.descricao)) l.natureza = 'transferencia' })
+    return a
+  }
+  return null
+}
+
+export function lerCSV(texto: string, nome: string): Arquivo {
+  const t = lerTabela(texto)
+  if (!t.length) throw new ErroLeitura('O arquivo está vazio.')
+  const cab = Object.keys(t[0])
+  if (cab.includes('TransferWise ID')) { // Conta Global
+    const moedas = new Set(t.map(l => l.Currency))
+    if (moedas.size !== 1) throw new ErroLeitura('O arquivo mistura moedas. Baixe um extrato por moeda.')
+    const moeda = [...moedas][0]
+    if (!['BRL', 'ARS', 'USD', 'UYU'].includes(moeda)) throw new ErroLeitura(`Moeda ${moeda} ainda não é aceita.`)
+    const linhas: Linha[] = t.map(l => {
+      const [d, m, a] = l.Date.split('-'), det = l['Transaction Details Type']
+      const c = centavosPonto(l.Amount), transf = c > 0 && /MONEY_ADDED|CONVERSION|DEPOSIT/.test(det)
+      return {
+        data: iso(a, m, d), centavos: c, chave: l['TransferWise ID'],
+        descricao: det === 'CARD' && l.Merchant ? titulo(l.Merchant.replace(/\s+/g, ' ').trim()) : l.Description.replace(/\s+/g, ' ').trim(),
+        ...(transf || (c < 0 && det === 'CONVERSION') ? { natureza: 'transferencia' as const } : {}),
+        ...(/ATM|CASH/.test(det) && c < 0 ? { saque: true } : {}),
+      }
+    }).filter(l => l.centavos !== 0)
+    const datas = linhas.map(l => l.data).sort()
+    const p = nome.match(/(\d{2})-(\d{2})-(\d{4})_(\d{2})-(\d{2})-(\d{4})/)
+    const ini = p ? iso(p[3], p[2], p[1]) : datas[0], fim = p ? iso(p[6], p[5], p[4]) : datas[datas.length - 1]
+    return { formato: 'csv', tipoConta: 'conta', moeda: moeda as Moeda, referencia: `global:${ini}:${fim}`, inicio: ini, fim, linhas, marcas: [`global:${moeda}`] }
+  }
+  if (cab.includes('Identificador') && cab.includes('Valor')) {
+    return montarConta('csv', 'BRL', t.map(l => {
+      const [d, m, a] = l.Data.split('/')
+      return { data: iso(a, m, d), bruta: l['Descrição'], centavos: centavosPonto(l.Valor), id: l.Identificador }
+    }), marcaNome(nome))
+  }
+  if (cab.includes('date') && cab.includes('title') && cab.includes('amount')) throw new ErroLeitura('Para a fatura do Nubank, use o PDF.')
+  const livre = lerCSVLivre(texto, nome)
+  if (livre) return livre
+  throw new ErroLeitura('Não reconheci este CSV. Ele precisa ter as colunas de data, descrição e valor.')
+}
+
+const RE_LANC = new RegExp(`^(\\d{2}) (${MESES.join('|')}) (?:[•·.*]{4} ?\\d{4} )?(.+?) ([-−–]?) ?R\\$ ?([\\d.]+,\\d{2})$`)
+
+/** Fatura do cartão Mercado Pago (Mercado Livre). */
+function lerFaturaMP(ls: string[], tudo: string): Arquivo {
+  const data = (re: RegExp) => { const m = tudo.match(re); return m ? iso(m[3], m[2], m[1]) : null }
+  const venc = data(/(?:Vencimento:?|Vence em)[^\d]{0,60}(\d{2})\/(\d{2})\/(\d{4})/i)
+  const fecha = data(/Fechamento da fatura:?\s*(\d{2})\/(\d{2})\/(\d{4})/i) ?? data(/Emitid[ao] em:?\s*(\d{2})\/(\d{2})\/(\d{4})/i)
+  const tot = tudo.match(/Total a pagar[^\d]{0,60}([\d.]+,\d{2})/i), de = tudo.match(/Consumos de (\d{2})\/(\d{2}) a \d{2}\/\d{2}/i)
+  if (!venc || !fecha || !tot) throw new ErroLeitura('Reconheci o Mercado Pago, mas não achei vencimento, fechamento ou total nesta fatura.')
+  const [aF, mF] = [+fecha.slice(0, 4), +fecha.slice(5, 7)], total = centavosBR(tot[1])
+  const comAno = (d: string, m: string) => iso(+m > mF ? aF - 1 : aF, m, d)
+  const linhas: Linha[] = [], vezes = new Map<string, number>()
+  let parte: 'mov' | 'compras' | null = null, soma = 0, pago = 0
+  for (const l of ls) {
+    if (/^Movimentações na fatura/i.test(l)) { parte = 'mov'; continue }
+    if (/^Cartão .*\[?[*•\s]+\d{4}\]?/i.test(l)) { parte = 'compras'; continue }
+    const m = parte && l.match(/^(\d{2})\/(\d{2}) (.+?) ([-−–]?) ?R\$ ?([-−–]?)\s?([\d.]+,\d{2})$/)
+    if (!m) continue
+    const desc = m[3].trim(), v = centavosBR(m[6]), quita = RE_PAGO.test(desc)
+    const volta = quita || !!m[4] || !!m[5] || /estorno|reembolso|devolu|cr[ée]dito/i.test(desc)
+    const p = desc.match(/^(.*?) Parcela (\d+) de (\d+)$/i), dia = comAno(m[1], m[2])
+    if (quita) pago += v; else soma += volta ? -v : v
+    const base = `mp:${venc}|${dia}|${volta ? -v : v}|${p ? p[2] + '/' + p[3] : ''}`, n = (vezes.get(base) ?? 0) + 1
+    vezes.set(base, n)
+    linhas.push({
+      data: p && +p[2] > 1 ? fecha : dia, centavos: volta ? v : -v, chave: `${base}|${n}`,
+      descricao: p ? `${p[1]} - Parcela ${p[2]}/${p[3]}` : desc, natureza: quita ? 'transferencia' : 'gasto',
+    })
+  }
+  if (!linhas.length) throw new ErroLeitura('Não encontrei lançamentos nesta fatura.')
+  const ant = tudo.match(/(?:Total da fatura de|Fatura anterior|Saldo anterior)[^\n]*?([\d.]+,\d{2})/i)
+  const dif = [soma - total, ...(ant ? [centavosBR(ant[1]) + soma - pago - total] : [])].sort((a, b) => Math.abs(a) - Math.abs(b))[0]
+  const mesAntes = new Date(Date.UTC(aF, mF - 2, +fecha.slice(8) + 1)).toISOString().slice(0, 10)
+  return { formato: 'pdf', tipoConta: 'cartao', moeda: 'BRL', referencia: `fatura:${venc}`, inicio: de ? comAno(de[1], de[2]) : mesAntes, fim: fecha, linhas, diferenca: dif, marcas: ['mercadopago:cartao'] }
+}
+
+/** Fatura do Nubank ou do Mercado Pago em PDF, já convertida em linhas de texto. */
+export function lerFatura(textos: string[]): Arquivo {
+  const ls = textos.map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean)
+  const tudo = ls.join('\n')
+  if (/mercado ?pago/i.test(tudo) && /Movimentações|Detalhes de consumo/i.test(tudo) && /Vencimento|Vence em/i.test(tudo) && !/EMISSÃO E ENVIO/.test(tudo)) return lerFaturaMP(ls, tudo)
+  const dataLonga = (re: RegExp) => { const m = tudo.match(re); return m && MESES.includes(m[2]) ? iso(m[3], MESES.indexOf(m[2]) + 1, m[1]) : null }
+  const venc = dataLonga(/Data de vencimento: (\d{2}) ([A-Z]{3}) (\d{4})/)
+  const fecha = dataLonga(/EMISSÃO E ENVIO (\d{2}) ([A-Z]{3}) (\d{4})/)
+  const per = tudo.match(/Período vigente: (\d{2}) ([A-Z]{3}) a (\d{2}) ([A-Z]{3})/)
+  if (!venc || !fecha || !per) throw new ErroLeitura('Não reconheci este PDF. Aceito as faturas do Nubank e do Mercado Pago; para a conta, use o OFX ou o CSV.')
+  const [aF, mF] = [+fecha.slice(0, 4), +fecha.slice(5, 7)]
+  const comAno = (d: string, mes: string) => { const m = MESES.indexOf(mes) + 1; return iso(m > mF ? aF - 1 : aF, m, d) }
+  const quadro = tudo.slice(tudo.indexOf('RESUMO DA FATURA ATUAL'))
+  const resumo = (r: RegExp) => { const m = quadro.match(r); return m ? centavosBR(m[1]) : null }
+  const anterior = resumo(/Fatura anterior ([-−]?R\$ ?[\d.]+,\d{2})/), total = resumo(/\nTotal a pagar ([-−]?R\$ ?[\d.]+,\d{2})/)
+
+  const linhas: Linha[] = [], vezes = new Map<string, number>()
+  let soma = 0, dentro = false
+  ls.forEach((l, i) => {
+    if (/^TRANSAÇÕES/.test(l)) dentro = true
+    const m = dentro && l.match(RE_LANC)
+    if (!m) return
+    const [, dia, mes, desc0, sinal, v] = m
+    const c = centavosBR(v) * (sinal ? -1 : 1) // na fatura, positivo é gasto
+    soma += c
+    if (!c) return
+    const desc = desc0.trim(), parcela = desc.match(/ - Parcela (\d+)\/(\d+)$/)
+    const dataLinha = comAno(dia, mes)
+    // da 2ª parcela em diante, o gasto é da fatura que a cobra
+    const data = parcela && +parcela[1] > 1 ? fecha : dataLinha
+    const base = `fat:${venc}|${dataLinha}|${c}|${parcela ? parcela[1] + '/' + parcela[2] : ''}`
+    const n = (vezes.get(base) ?? 0) + 1
+    vezes.set(base, n)
+    const pix = ls[i + 1]?.match(/^Total a pagar: R\$ ?[\d.,]+ \(valor da transação de R\$ ?([\d.]+,\d{2})/)
+    linhas.push({
+      data, centavos: -c, chave: `${base}|${n}`, descricao: pix ? `Pix no crédito para ${titulo(desc)}` : desc,
+      ...(/^(Pagamento em \d|Saldo restante da fatura|Saldo em atraso$|Crédito de atraso$)/.test(desc) ? { natureza: 'transferencia' as const } : { natureza: 'gasto' as const }),
+      ...(pix ? { nota: `R$ ${pix[1]} do Pix mais IOF e juros do cartão.` } : {}),
+    })
+  })
+  if (!linhas.length) throw new ErroLeitura('Não encontrei lançamentos nesta fatura.')
+  return {
+    formato: 'pdf', tipoConta: 'cartao', moeda: 'BRL', referencia: `fatura:${venc}`,
+    inicio: comAno(per[1], per[2]), fim: fecha, linhas,
+    marcas: [...new Set(ls.flatMap(l => l.match(/^\d{2} [A-Z]{3} [•·.*]{4} ?(\d{4}) /)?.[1] ?? []))].map(n => `nubank:final:${n}`),
+    ...(anterior !== null && total !== null ? { diferenca: anterior + soma - total } : {}),
+  }
+}

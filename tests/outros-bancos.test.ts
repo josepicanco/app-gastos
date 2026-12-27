@@ -1,0 +1,40 @@
+import { expect, it } from 'vitest'
+import { classificar } from '../src/lib/classificar'
+import { lerCSV, lerFatura, lerOFX } from '../src/lib/leitores'
+import type { Regra } from '../src/lib/tipos'
+
+// Todos os dados abaixo são inventados.
+const mov = (d: string, v: string, id: string, m: string) => `<STMTTRN><DTPOSTED>${d}<TRNAMT>${v}<FITID>${id}<MEMO>${m}</STMTTRN>`
+it('OFX da Caixa: vírgula no valor e identificador repetido', () => {
+  const a = lerOFX(`<OFX><CURDEF>BRL<BANKID>0104<ACCTID>0001-2<DTSTART>20260101<DTEND>20260131${mov('20260105', '-1234,56', '000001', 'PAG BOLETO')}${mov('20260106', '500,00', '000001', 'CRED PIX')}${mov('20260107', '-9,90', '000001', 'TARIFA')}</OFX>`)
+  expect(a.linhas.map(l => l.centavos)).toEqual([-123456, 50000, -990])
+  expect(new Set(a.linhas.map(l => l.chave)).size).toBe(3)
+  expect([a.tipoConta, a.marcas]).toEqual(['conta', ['banco:104:12']])
+})
+it('OFX de cartão com compra positiva ou negativa dá o mesmo sinal', () => {
+  const f = (s: string, t: string) => lerOFX(`<OFX><CREDITCARDMSGSRSV1><CURDEF>BRL<ACCTID>99${mov('20260105', s + '10.00', 'a', 'LOJA')}${mov('20260106', s + '20.00', 'b', 'POSTO')}${mov('20260107', t + '99.00', 'c', 'PAGAMENTO RECEBIDO')}</OFX>`)
+  for (const a of [f('-', ''), f('', '-')]) {
+    expect(a.linhas.map(l => l.centavos)).toEqual([-1000, -2000, 9900])
+    expect(a.linhas[2].natureza).toBe('transferencia')
+  }
+})
+it('CSV do Mercado Pago', () => {
+  const a = lerCSV(`INITIAL_BALANCE;CREDITS;DEBITS;FINAL_BALANCE\n10,00;1.500,00;-80,50;1.429,50\n\nRELEASE_DATE;TRANSACTION_TYPE;REFERENCE_ID;TRANSACTION_NET_AMOUNT;PARTIAL_BALANCE\n02-02-2026;Transferência Pix recebida Fulano;111;1.500,00;1.510,00\n03-02-2026;Pagamento Loja;222;-50,50;1.459,50\n04-02-2026;Dinheiro reservado;333;-30,00;1.429,50`, 'x.csv')
+  expect(a.linhas.map(l => [l.data, l.centavos, l.natureza])).toEqual([['2026-02-02', 150000, undefined], ['2026-02-03', -5050, undefined], ['2026-02-04', -3000, 'transferencia']])
+  expect(a.marcas).toEqual(['mercadopago:conta'])
+})
+it('CSV com crédito e débito em colunas separadas', () => {
+  expect(lerCSV('Data;Histórico;Documento;Crédito;Débito\n01/02/2026;SALDO ANTERIOR;;10,00;\n02/02/2026;VENDA;1;5,00;\n03/02/2026;LUZ;2;;7,50', 'y.csv').linhas.map(l => l.centavos)).toEqual([500, -750])
+})
+it('fatura do Mercado Pago confere com o total', () => {
+  const f = lerFatura(['Mercado Pago', 'Emitido em: 05/02/2026', 'Vence em 10/02/2026', 'Total a pagar R$ 90,00', 'Consumos de 06/01 a 05/02', 'Movimentações na fatura', '10/01 Pagamento da fatura de janeiro/2026 R$ 40,00', 'Cartão Visa [************0000]', '20/12 LOJA A Parcela 2 de 3 R$ 30,00', '08/01 LOJA B R$ 60,00'])
+  expect(f.diferenca).toBe(0)
+  expect(f.linhas.map(l => [l.data, l.centavos, l.natureza])).toEqual([['2026-01-10', 4000, 'transferencia'], ['2026-02-05', -3000, 'gasto'], ['2026-01-08', -6000, 'gasto']])
+})
+it('entre pessoal e empresa, e fatura ainda sem detalhe', () => {
+  const regras: Regra[] = [{ padrao: '*fulano dono', categoria_id: null, natureza: 'repasse', titular: 'empresa' }, { padrao: '*fulano dono', categoria_id: null, natureza: 'transferencia', titular: 'pessoal' }]
+  const cats = [{ id: 'f', nome: 'Fatura sem detalhe' }] as Parameters<typeof classificar>[2]
+  const l = [{ data: '2026-01-01', descricao: 'Pix para Fulano Dôno', centavos: -100, chave: 'a' }, { data: '2026-01-01', descricao: 'Pagamento de fatura', centavos: -100, chave: 'b' }]
+  expect(classificar(l, regras, cats, 'empresa', false).map(x => x.natureza)).toEqual(['repasse', 'gasto'])
+  expect(classificar(l, regras, cats, 'pessoal', true).map(x => x.natureza)).toEqual(['transferencia', 'transferencia'])
+})
