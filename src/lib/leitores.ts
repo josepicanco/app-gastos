@@ -305,17 +305,57 @@ function lerFaturaMP(ls: string[], tudo: string): Arquivo {
   return { formato: 'pdf', tipoConta: 'cartao', moeda: 'BRL', referencia: `fatura:${venc}`, inicio: de ? comAno(de[1], de[2]) : mesAntes, fim: fecha, linhas, diferenca: dif, marcas: ['mercadopago:cartao'] }
 }
 
+/** Extrato do RedotPay em PDF. Compra no cartão sai na moeda da loja; recarga e retirada, em dólar digital, são só transferência. */
+function lerRedotPay(ls: string[], tudo: string): Arquivo {
+  const per = tudo.match(/Statement Period: (\d{4}-\d{2}-\d{2}) - (\d{4}-\d{2}-\d{2})/), emitido = tudo.match(/Date Issued: (\d{4}-\d{2}-\d{2})/)
+  if (!per) throw new ErroLeitura('Reconheci o RedotPay, mas não achei o período neste extrato.')
+  const inicio = per[1], fim = emitido && emitido[1] < per[2] ? emitido[1] : per[2]
+  const partes = new Map<string, Arquivo>(), vezes = new Map<string, number>()
+  let soltas: string[] = [], ultima: Linha | null = null, acima = 0
+  const fechar = () => { // o nome da loja ocupa o mesmo tanto de linhas acima e abaixo da linha com data e valor
+    if (ultima && acima) ultima.descricao = titulo([ultima.descricao, ...soltas.slice(0, acima)].join(' ').trim())
+    soltas = soltas.slice(ultima ? acima : 0)
+  }
+  for (const l of ls.slice(ls.findIndex(l => /^Date Description Merchant/.test(l)) + 1)) {
+    if (/^(Date Description Merchant|Red Dot Technology|Room \d|https?:)/.test(l)) continue
+    const m = l.match(/^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2}) (Card \S+|\S+) ?(.*?) ?([-+−]?) ?([\d,]+\.\d+) ([A-Z]{3,5})$/)
+    if (!m) { soltas.push(l); continue }
+    fechar()
+    const cartao = /^card/i.test(m[3]), loja = m[4] === '-' ? '' : m[4], moeda = /^USD[TC]$/.test(m[7]) ? 'USD' : m[7]
+    const centavos = centavosPonto(m[6].replace(/,/g, '')) * (/[-−]/.test(m[5]) ? -1 : 1)
+    acima = m[4] === '-' ? 0 : soltas.length
+    const nome = [...soltas, loja].join(' ').trim()
+    soltas = []; ultima = null
+    if (!centavos) { acima = 0; continue }
+    if (!['BRL', 'ARS', 'USD', 'UYU'].includes(moeda)) throw new ErroLeitura(`Moeda ${moeda} ainda não é aceita.`)
+    const base = `redotpay:${m[1]}T${m[2]}|${centavos}`, n = (vezes.get(base) ?? 0) + 1
+    vezes.set(base, n)
+    // o extrato vem no horário de Greenwich
+    const data = new Date(Date.parse(`${m[1]}T${m[2]}Z`) - 3 * 3600000).toISOString().slice(0, 10)
+    const linha: Linha = { data, centavos, chave: `${base}|${n}`, ...(cartao ? { descricao: titulo(nome || m[3]), natureza: 'gasto' } : { descricao: { Deposit: 'Recarga', Withdrawal: 'Retirada' }[m[3]] ?? m[3], natureza: 'transferencia' }) }
+    if (cartao) ultima = linha
+    const tipoConta = cartao ? 'cartao' : 'conta', qual = `${tipoConta}:${moeda}`
+    if (!partes.has(qual)) partes.set(qual, { formato: 'pdf', tipoConta, moeda: moeda as Moeda, referencia: `redotpay:${inicio}:${per[2]}`, inicio, fim, linhas: [], marcas: [`redotpay:${qual}`] })
+    partes.get(qual)!.linhas.push(linha)
+  }
+  fechar()
+  const [um, ...mais] = [...partes.values()].sort((a, b) => a.tipoConta.localeCompare(b.tipoConta))
+  if (!um) throw new ErroLeitura('Não encontrei lançamentos neste extrato.')
+  return mais.length ? { ...um, mais } : um
+}
+
 /** Fatura do Nubank ou do Mercado Pago, ou extrato da conta Mercado Pago, em PDF, já em linhas de texto. */
 export function lerFatura(textos: string[]): Arquivo {
   const ls = textos.map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean)
   const tudo = ls.join('\n')
+  if (/redotpay\.com/i.test(tudo) && /^Date Description Merchant/m.test(tudo)) return lerRedotPay(ls, tudo)
   if (/mercado ?pago/i.test(tudo) && /^EXTRATO DE CONTA/im.test(tudo)) return lerExtratoMP(ls, tudo)
   if (/mercado ?pago/i.test(tudo) && /Movimentações|Detalhes de consumo/i.test(tudo) && /Vencimento|Vence em/i.test(tudo) && !/EMISSÃO E ENVIO/.test(tudo)) return lerFaturaMP(ls, tudo)
   const dataLonga = (re: RegExp) => { const m = tudo.match(re); return m && MESES.includes(m[2]) ? iso(m[3], MESES.indexOf(m[2]) + 1, m[1]) : null }
   const venc = dataLonga(/Data de vencimento: (\d{2}) ([A-Z]{3}) (\d{4})/)
   const fecha = dataLonga(/EMISSÃO E ENVIO (\d{2}) ([A-Z]{3}) (\d{4})/)
   const per = tudo.match(/Período vigente: (\d{2}) ([A-Z]{3}) a (\d{2}) ([A-Z]{3})/)
-  if (!venc || !fecha || !per) throw new ErroLeitura('Não reconheci este PDF. Aceito as faturas do Nubank e do Mercado Pago e o extrato da conta Mercado Pago; para outra conta, use o OFX ou o CSV.')
+  if (!venc || !fecha || !per) throw new ErroLeitura('Não reconheci este PDF. Aceito as faturas do Nubank e do Mercado Pago e os extratos da conta Mercado Pago e do RedotPay; para outra conta, use o OFX ou o CSV.')
   const [aF, mF] = [+fecha.slice(0, 4), +fecha.slice(5, 7)]
   const comAno = (d: string, mes: string) => { const m = MESES.indexOf(mes) + 1; return iso(m > mF ? aF - 1 : aF, m, d) }
   const quadro = tudo.slice(tudo.indexOf('RESUMO DA FATURA ATUAL'))

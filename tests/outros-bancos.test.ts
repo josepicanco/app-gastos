@@ -70,3 +70,11 @@ it('pagamento da fatura cobrado como dívida da conta não vira gasto', () => {
   const [a, b] = classificar([l('Débito por dívida Pagamento mínimo da fatura Cartão Exemplo'), l('Débito por dívida Empréstimos Exemplo')], [], [{ id: 'e', nome: 'Empréstimos' }] as any, 'pessoal', true)
   expect([a.natureza, b.natureza, b.categoria_id]).toEqual(['transferencia', 'gasto', 'e'])
 })
+
+it('extrato do RedotPay: compra na moeda da loja, recarga em dólar digital é transferência, nome em duas linhas', () => {
+  const a = lerFatura(['Statement Period: 2026-02-01 - 2026-02-28', 'Date Issued: 2026-02-20', 'Available Balance', 'Transactions', 'Date Description Merchant Transaction Amount',
+    '2026-02-12 23:00:00 Withdrawal - -20.129999 USDT', 'LOJA', '2026-02-11 01:30:00 Card spending -1,500.00 ARS', 'EXEMPLO', '2026-02-10 15:00:00 Card spending PADARIA -200.00 ARS', '2026-02-09 12:00:00 Card upgrade - 0.00 USD', '2026-02-09 11:00:00 Deposit - +100.456789 USDT', 'Red Dot Technology Limited', "Room 1, 1/F 1/1", 'https://www.redotpay.com'])
+  expect([a.tipoConta, a.moeda, a.inicio, a.fim]).toEqual(['cartao', 'ARS', '2026-02-01', '2026-02-20'])
+  expect(a.linhas.map(l => [l.data, l.descricao, l.centavos, l.natureza])).toEqual([['2026-02-10', 'Loja Exemplo', -150000, 'gasto'], ['2026-02-10', 'Padaria', -20000, 'gasto']])
+  expect(a.mais!.map(x => [x.tipoConta, x.moeda, x.linhas.map(l => [l.descricao, l.centavos, l.natureza])])).toEqual([['conta', 'USD', [['Retirada', -2012, 'transferencia'], ['Recarga', 10045, 'transferencia']]]])
+})

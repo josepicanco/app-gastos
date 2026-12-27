@@ -58,20 +58,24 @@ export function Importar({ base, ano, aoMudar }: { base: Base; ano: number; aoMu
   async function receber(arquivos: File[]) {
     setOcupado(true); setRes([])
     for (const f of arquivos) {
-      let r: Item
-      try {
-        const a = await ler(f)
-        if (a.diferenca !== undefined && Math.abs(a.diferenca) > 5) throw new ErroLeitura('A soma das linhas não bate com o total do arquivo. Nada foi importado.')
-        const candidatas = base.contas.filter(c => c.tipo === a.tipoConta && c.moeda === a.moeda), marcas = await hashMarcas(a.marcas)
-        if (!candidatas.length) throw new ErroLeitura(`Crie antes ${a.tipoConta === 'cartao' ? 'um cartão' : 'uma conta'} em ${a.moeda}, em Ajustes.`)
-        const certa = candidatas.find(c => c.marcas.some(m => marcas.includes(m))) ?? (a.moeda !== 'BRL' && candidatas.length === 1 ? candidatas[0] : undefined)
-        if (certa) r = await gravar(f.name, a, certa, marcas)
-        else {
-          const s = (d: number) => dinheiro(Math.abs(a.linhas.filter(l => l.centavos * d > 0).reduce((t, l) => t + l.centavos, 0)) / 100, a.moeda)
-          r = { nome: f.name, arquivo: a, marcas, candidatas, texto: `${diaBR(a.inicio)} a ${diaBR(a.fim)}, ${a.linhas.length} movimentações. Saiu ${s(-1)}, entrou ${s(1)}.` }
-        }
-      } catch (e) { r = { nome: f.name, texto: (e as Error).message, erro: true } }
-      setRes(x => [...x, r])
+      let partes: Arquivo[] = []
+      try { const a = await ler(f); partes = [a, ...a.mais ?? []] } catch (e) { setRes(x => [...x, { nome: f.name, texto: (e as Error).message, erro: true }]) }
+      for (const a of partes) {
+        const nome = partes.length > 1 ? `${f.name}, ${a.tipoConta === 'cartao' ? 'cartão' : 'conta'} em ${a.moeda}` : f.name
+        let r: Item
+        try {
+          if (a.diferenca !== undefined && Math.abs(a.diferenca) > 5) throw new ErroLeitura('A soma das linhas não bate com o total do arquivo. Nada foi importado.')
+          const candidatas = base.contas.filter(c => c.tipo === a.tipoConta && c.moeda === a.moeda), marcas = await hashMarcas(a.marcas)
+          if (!candidatas.length) throw new ErroLeitura(`Crie antes ${a.tipoConta === 'cartao' ? 'um cartão' : 'uma conta'} em ${a.moeda}, em Ajustes.`)
+          const certa = candidatas.find(c => c.marcas.some(m => marcas.includes(m))) ?? (a.moeda !== 'BRL' && candidatas.length === 1 ? candidatas[0] : undefined)
+          if (certa) r = await gravar(nome, a, certa, marcas)
+          else {
+            const s = (d: number) => dinheiro(Math.abs(a.linhas.filter(l => l.centavos * d > 0).reduce((t, l) => t + l.centavos, 0)) / 100, a.moeda)
+            r = { nome, arquivo: a, marcas, candidatas, texto: `${diaBR(a.inicio)} a ${diaBR(a.fim)}, ${a.linhas.length} movimentações. Saiu ${s(-1)}, entrou ${s(1)}.` }
+          }
+        } catch (e) { r = { nome, texto: (e as Error).message, erro: true } }
+        setRes(x => [...x, r])
+      }
     }
     await aoMudar(); setOcupado(false)
   }
@@ -90,7 +94,7 @@ export function Importar({ base, ano, aoMudar }: { base: Base; ano: number; aoMu
     <>
       <section className="cartao">
         <h2>Trazer extratos</h2>
-        <p>Conta: OFX, CSV ou o PDF do Mercado Pago. Cartão: fatura em PDF do Nubank ou do Mercado Pago; de outro banco, OFX ou CSV. Pode mandar o mesmo arquivo de novo, nada entra em dobro.</p>
+        <p>Conta: OFX, CSV ou o PDF do Mercado Pago. Cartão: fatura em PDF do Nubank ou do Mercado Pago, ou o extrato do RedotPay já aberto com o seu código; de outro banco, OFX ou CSV. Pode mandar o mesmo arquivo de novo, nada entra em dobro.</p>
         <label className="principal soltar">{ocupado ? 'Lendo…' : 'Escolher arquivos'}
           <input type="file" multiple accept=".ofx,.csv,.pdf" disabled={ocupado} onChange={e => { const f = [...e.target.files ?? []]; e.target.value = ''; if (f.length) void receber(f) }} />
         </label>

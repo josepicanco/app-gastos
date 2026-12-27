@@ -23,4 +23,6 @@ export interface Arquivo {
   diferenca?: number
   /** o que identifica a conta dentro do arquivo; só o hash disto é guardado */
   marcas: string[]
+  /** o mesmo arquivo pode trazer outra conta ou moeda */
+  mais?: Arquivo[]
 }
