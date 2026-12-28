@@ -114,7 +114,7 @@ export function Importar({ base, ano, aoMudar }: { base: Base; ano: number; aoMu
             {r.desfazer && <button className="texto" disabled={ocupado} onClick={() => void desfazer(r)}>Desfazer</button>}
           </li>))}</ul>
       </section>
-      <Bancos base={base} aoMudar={aoMudar} />
+      <Bancos base={base} />
       <Cobertura base={base} ano={ano} />
     </>
   )

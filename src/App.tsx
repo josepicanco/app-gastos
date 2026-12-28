@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import type { Lado } from './lib/analise'
 import { carregarAno, carregarBase, carregarPosicao, sair, supa, type Base } from './lib/api'
@@ -6,7 +6,6 @@ import { hoje, MESES, NOME_MOEDA, p2 } from './lib/dinheiro'
 import type { Lancamento, Moeda, Posicao, Viagem as V } from './lib/tipos'
 import { Ajustes } from './Ajustes'
 import { Ano } from './Ano'
-import { lerTodas, VELHA } from './Bancos'
 import { Entrar } from './Entrar'
 import { Importar } from './Importar'
 import { Editar, Lancar } from './Lancar'
@@ -39,14 +38,6 @@ export function Dentro({ fonte = banco }: { fonte?: Fonte }) {
   useEffect(() => { let vivo = true; setDoAno(null)
     Promise.all([fonte.base(), fonte.ano(ano)]).then(([b, l]) => { if (vivo) { setBase(b); setDoAno(l); setErro('') } }, e => { if (vivo) setErro((e as Error).message) })
     return () => { vivo = false } }, [ano, fonte])
-  // com banco ligado, lê sozinho ao abrir; se falhar, o aviso fica em Extratos
-  const leu = useRef(false)
-  useEffect(() => {
-    if (!base || leu.current || fonte !== banco) return
-    leu.current = true
-    const velhas = base.ligacoes.filter(g => !g.lida_em || Date.now() - Date.parse(g.lida_em) > VELHA)
-    if (velhas.length) void lerTodas(base, velhas).then(r => { if ([...r.values()].some(x => typeof x === 'object')) void recarregar() })
-  }, [base, fonte, recarregar])
   useEffect(() => { localStorage.setItem('moeda', moeda); localStorage.setItem('lado', lado) }, [moeda, lado])
 
   const noLado = useMemo(() => base?.contas.filter(c => lado === 'tudo' || c.titular === lado) ?? [], [base, lado])

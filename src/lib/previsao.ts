@@ -36,8 +36,10 @@ export function faturas(c: Conta, pos: Posicao | undefined, imps: Importacao[], 
   const minhas = imps.filter(i => i.conta_id === c.id && /^fatura:\d{4}-\d\d-\d\d/.test(i.referencia)).sort((a, b) => a.fim < b.fim ? 1 : -1), ult = minhas[0]
   if (!ult) return []
   const vencDe = (i: Importacao) => i.referencia.slice(7, 17), diaVence = Math.min(...minhas.slice(0, 6).map(i => +vencDe(i).slice(8))), fechaAntes = maisMeses(ult.fim, -1)
-  const meus = ls.filter(l => l.conta_id === c.id && l.natureza === 'gasto'), daUltima = meus.filter(l => l.importacao_id ? l.importacao_id === ult.id : l.data > fechaAntes && l.data <= ult.fim)
-  const novas = meus.filter(l => l.importacao_id !== ult.id && l.data > ult.fim), r: Fatura[] = []
+  // a compra de poucos dias antes do fechamento que o banco mostra na fatura aberta é da próxima
+  const doBanco = imps.some(i => i.conta_id === c.id && i.referencia === 'banco'), ficouFora = (l: Lancamento) => doBanco && !l.importacao_id && !l.chave && l.data <= ult.fim && l.data >= maisDias(ult.fim, -10)
+  const meus = ls.filter(l => l.conta_id === c.id && l.natureza === 'gasto'), daUltima = meus.filter(l => l.importacao_id ? l.importacao_id === ult.id : l.data > fechaAntes && l.data <= ult.fim && !ficouFora(l))
+  const novas = meus.flatMap(l => l.importacao_id === ult.id ? [] : l.data > ult.fim ? [l] : ficouFora(l) ? [{ ...l, data: maisDias(ult.fim, 1) }] : []), r: Fatura[] = []
   const deve = soma([pos?.saldo ?? 0, -soma(novas.map(l => l.valor))])
   if (deve < 0) r.push({ cartao: c, fecha: ult.fim, vence: vencDe(ult), valor: deve, partes: [], fechada: true })
   let sobra = Math.max(0, deve) // pago além da última fatura importada: abate das que fecharam depois dela

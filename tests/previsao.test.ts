@@ -37,6 +37,11 @@ describe('previsão', () => {
     const f = faturas(contas[1], pos('cartao', '2026-12-18', -15, -300), imps, mais, [], '2027-03-31', '2027-01-21')
     expect(f.map(x => [x.vence, x.valor, x.fechada])).toEqual([['2027-01-25', -10, true], ['2027-02-25', -85, false]]) // 5 + 4/4 de 50 + 2/2 de 30
   })
+  it('compra de antes do fechamento que ficou na fatura aberta é da próxima, e não da que já foi paga', () => {
+    const fora = { ...l('cartao', '2026-12-17', 'Café - Parcela 1/2', -25), chave: null }, banco: Importacao = { id: 'banco:cartao', conta_id: 'cartao', referencia: 'banco', formato: 'banco', inicio: '2026-12-18', fim: '2026-12-28', novos: 0 }
+    const f = faturas(contas[1], pos('cartao', '2026-12-18', -85, -300), [...imps, banco], [...ls, fora], [], '2027-02-28', '2026-12-28')
+    expect(f.map(x => [x.vence, x.valor, x.fechada])).toEqual([['2027-01-25', -135, false], ['2027-02-25', -105, false]]) // 85 + 3/4 de 50; depois 4/4 de 50 + 2/2 de 30 e de 25
+  })
   it('saldo dia a dia, conta que fica negativa e o que já aconteceu não repete', () => {
     const r = prever({ contas, posicao: [pos('banco', '2026-12-26', 1000), pos('cartao', '2026-12-18', -300)], importacoes: imps, previstos: [pr({ valor: -900, inicio: '2027-01-11', vezes: 2 }), pr({ valor: -80, inicio: '2026-12-27', padrao: 'boleto luz' }), pr({ valor: 500, inicio: '2027-01-05', mensal: false })],
       ls: [l('banco', '2026-12-27', 'Boleto Luz Exemplo', -83)], hoje: '2026-12-28', ate: '2027-01-20' })
