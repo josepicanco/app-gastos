@@ -85,7 +85,7 @@ export function Caminho({ todos, doLado, base, inicio, fim, lado, ano }: { todos
   const direto = lado === 'pessoal' ? total([resumo(todos, base.contas, lado).veio, -(passos.find(p => p.nome === 'Veio da empresa')?.valor ?? 0)]) : 0
   const outras = passos.some(p => p.nome === 'Outras contas suas')
   return (
-    <section className="cartao"><h2>Dos gastos até o saldo</h2>
+    <section className="cartao por-fim"><h2>Dos gastos até o saldo</h2>
       <p className="menor">Contas: {contas.map(c => c.nome).join(', ')}.</p>
       <ul className="caminho">
         <li><span>Havia em 31/12/{ano - 1}</span><b>{dinheiro(comeco, moeda)}</b></li>

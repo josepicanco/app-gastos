@@ -56,12 +56,12 @@ main > .opcoes [aria-pressed=true] { background: light-dark(#fff, #2f3a34) }
 .contas b { display: block; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap }
 .legenda { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: .85rem; color: var(--fraca) } .legenda span { display: flex; align-items: center; gap: 6px } .legenda:empty { display: none }
 .legenda i, .leitura dt i { width: 12px; height: 10px; border-radius: 3px; flex: none } .legenda .cor-ref, .legenda .traco-atual, .legenda .traco-antes, .leitura .traco-atual, .leitura .traco-antes { height: 0; width: 16px; border-radius: 0 }
-.cor-entrou { background: var(--c-entrou); fill: var(--c-entrou) } .cor-saiu { background: var(--c-saiu); fill: var(--c-saiu) } .cor-pessoal { background: var(--c-pessoal); fill: var(--c-pessoal) } .cor-empresa { background: var(--c-empresa); fill: var(--c-empresa) }
+.cor-entrou { --c: var(--c-entrou) } .cor-saiu { --c: var(--c-saiu) } .cor-pessoal { --c: var(--c-pessoal) } .cor-empresa { --c: var(--c-empresa) } .cor-entrou, .cor-saiu, .cor-pessoal, .cor-empresa { background: var(--c); fill: var(--c) }
 .cor-ref { border-top: 2px dashed var(--fraca) } .traco-atual { border-top: 3px solid var(--c-saiu) } .traco-antes { border-top: 3px solid var(--fraca); opacity: .7 } .legenda .parcial { background: var(--fraca); opacity: .45 }
 
 .grafico { min-width: 0; overflow: hidden } .grafico svg { display: block; width: 100%; height: auto; stroke: none; touch-action: pan-y }
 .grade { stroke: var(--linha) } .base { stroke: var(--fraca); opacity: .6 } .tique { fill: var(--fraca); font-size: 12px; font-variant-numeric: tabular-nums }
-.mes { cursor: pointer; outline: none } .mes.futuro { cursor: default; opacity: .4 } .mes .alvo { fill: transparent } .mes.sim .alvo { fill: var(--campo) } .mes:focus-visible .alvo { stroke: var(--acao); stroke-width: 2 } .mes.parcial path, .mes.parcial rect:not(.alvo) { opacity: .5 } .mes.sim .rot { fill: var(--tinta); font-weight: 650 }
+.mes { cursor: pointer; outline: none } .mes.futuro { cursor: default; opacity: .4 } .mes .alvo { fill: transparent } .mes.sim .alvo { fill: var(--campo) } .mes:focus-visible .alvo { stroke: var(--acao); stroke-width: 2 } .mes.parcial path, .mes.parcial rect:not(.alvo) { fill: color-mix(in srgb, var(--c) 50%, var(--papel)) } .mes.sim .rot { fill: var(--tinta); font-weight: 650 }
 .ref line { stroke: var(--fraca); stroke-width: 1.5; stroke-dasharray: 6 4 } .mira { stroke: var(--fraca); opacity: .6 }
 .linha { fill: none; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round } .linha-atual { stroke: var(--c-saiu) } .linha-antes { stroke: var(--fraca); opacity: .7; stroke-width: 2 } .bola { fill: var(--c-saiu); stroke: var(--papel); stroke-width: 2 } .bola-antes { fill: var(--fraca) }
 .leitura { background: var(--campo); border-radius: 12px; padding: 12px; display: grid; gap: 8px } .leitura h3::first-letter, .cap::first-letter { text-transform: uppercase } .leitura h3 { color: var(--tinta); font-size: .95rem }
@@ -111,12 +111,15 @@ main > .opcoes [aria-pressed=true] { background: light-dark(#fff, #2f3a34) }
 
 /* telas: no celular tudo em uma coluna; no computador, menu ao lado e cartões lado a lado */
 .pilha, .grade-ano, .grade-mes { display: grid; gap: 14px; align-content: start } .pilha > *, .grade-ano > *, .grade-mes > * { min-width: 0 }
-@media (min-width: 700px) { .topo, main.larga { max-width: 900px } main > .opcoes { justify-self: start; min-width: 340px } }
+@media (max-width: 999px) { .grade-ano > .g4 { display: contents } .grade-ano .por-fim { order: 1 } }
+@media (min-width: 700px) { .topo, main.larga { max-width: 900px } } 
+.filtros { display: flex; flex-wrap: wrap; gap: 10px 14px } .filtros .opcoes { flex: 1 1 260px; max-width: 420px }
+.mudou + .texto { justify-self: start }
 @media (min-width: 1000px) {
   body { padding-left: 208px }
   nav { inset: 0 auto 0 0; width: 208px; max-width: none; margin: 0; grid-template-columns: 1fr; align-content: start; gap: 4px; padding: 76px 12px 20px; border-top: 0; border-right: 1px solid var(--linha) }
   nav button { grid-template-columns: 24px 1fr; justify-items: start; align-items: center; gap: 12px; min-height: 46px; padding: 0 12px; border-radius: 12px; font-size: 1rem } nav [aria-current] { background: var(--campo) }
-  nav button.mais { order: -1; margin: 0 0 12px; border-radius: 12px; place-content: center start } nav button.mais::after { content: 'Novo lançamento'; font-weight: 650 }
+  nav button.mais { order: -1; margin: 0 0 12px; border-radius: 12px; place-content: center start } nav button.mais::after { content: 'Novo lançamento'; font-weight: 650; white-space: nowrap; font-size: .95rem }
   .topo, main.larga { max-width: 1280px } .topo { padding-left: 14px } main { padding-bottom: 48px } .topo h1 { flex: none; min-width: 190px } .topo { justify-content: flex-start }
   .grade-ano { grid-template-columns: repeat(12, minmax(0, 1fr)); align-items: start } .g4 { grid-column: span 4 } .g6 { grid-column: span 6 } .g8 { grid-column: span 8 } .g12 { grid-column: 1/-1 }
   .grade-mes { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); align-items: start }

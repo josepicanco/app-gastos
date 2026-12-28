@@ -26,6 +26,7 @@ export function Ano({ todos, ls, base, moeda, ano, lado, abrir, abrirViagem, ini
           <Falta {...{ base, moeda, ano, lado }} />
         </section>
         {String(ano) === hoje().slice(0, 4) && <Tenho {...{ base, lado, aoMudar }} />}
+        {moeda === 'BRL' && <Caminho {...{ todos, doLado: ls, base, inicio, fim, lado, ano }} />}
       </div>
       <div className="g8 pilha">
         <section className="cartao"><h2>Entrou e saiu, mês a mês</h2>
@@ -41,9 +42,8 @@ export function Ano({ todos, ls, base, moeda, ano, lado, abrir, abrirViagem, ini
       </div>
       {gastos.length > 0 && <Categorias {...{ gastos, base, moeda, est }} />}
       {lado === 'tudo' && <Lados {...{ gastos, base, moeda, est, inicial: ultimo }} />}
-      <div className="g6 pilha">{moeda === 'BRL' && <Caminho {...{ todos, doLado: ls, base, inicio, fim, lado, ano }} />}
-        {lado !== 'empresa' && base.viagens.filter(t => t.inicio.slice(0, 4) <= String(ano) && t.fim.slice(0, 4) >= String(ano)).map(t => <CartaoViagem key={t.id} v={t} abrir={abrirViagem} />)}</div>
-      <div className="g6 pilha"><PorConta {...{ ls, base, moeda }} /><Entradas {...{ ls, moeda }} /></div>
+      <div className="g6 pilha"><PorConta {...{ ls, base, moeda }} /></div>
+      <div className="g6 pilha">{lado !== 'empresa' && base.viagens.filter(t => t.inicio.slice(0, 4) <= String(ano) && t.fim.slice(0, 4) >= String(ano)).map(t => <CartaoViagem key={t.id} v={t} abrir={abrirViagem} />)}<Entradas {...{ ls, moeda }} /></div>
     </div>
   )
 }

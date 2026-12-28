@@ -67,8 +67,9 @@ export function Dentro({ fonte = banco }: { fonte?: Fonte }) {
       </header>
       <main className={aba === 'mes' || aba === 'ano' ? 'larga' : ''}>
         {erro && <p className="erro" role="alert">{erro} <button className="texto" onClick={() => void recarregar()}>Tentar de novo</button> <button className="texto" onClick={() => void sair()}>Sair</button></p>}
-        {pronto && (aba === 'mes' || aba === 'ano') && base.contas.some(c => c.titular === 'empresa') && <Opcoes rotulo="De quem" valor={lado} mudar={setLado} itens={LADOS} />}
-        {(aba === 'mes' || aba === 'ano') && moedas.length > 1 && <Opcoes rotulo="Moeda" valor={atual} mudar={setMoeda} itens={moedas.map(m => [m, NOME_MOEDA[m]])} />}
+        {pronto && (aba === 'mes' || aba === 'ano') && <div className="filtros">
+          {base.contas.some(c => c.titular === 'empresa') && <Opcoes rotulo="De quem" valor={lado} mudar={setLado} itens={LADOS} />}
+          {moedas.length > 1 && <Opcoes rotulo="Moeda" valor={atual} mudar={setMoeda} itens={moedas.map(m => [m, NOME_MOEDA[m]])} />}</div>}
         {!pronto && !erro && <p className="vazio" role="status">Carregando…</p>}
         {pronto && aba === 'mes' && <Mes key={`${ano}-${mes}-${atual}-${lado}`} {...vista} base={base} mes={mes} editar={setEdita} aoMudar={recarregar} />}
         {pronto && aba === 'ano' && <Ano key={`${ano}-${atual}-${lado}`} {...vista} base={base} inicio={doAno.inicio} fim={doAno.fim} aoMudar={recarregar} abrir={m => { setMes(m); setAba('mes'); scrollTo(0, 0) }} />}

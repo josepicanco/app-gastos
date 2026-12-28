@@ -15,7 +15,7 @@ function RitmoDoMes({ gastos, antes, ano, mes, moeda, estado, estadoAntes, ultim
   return (
     <section className="cartao"><h2>Ritmo do mês</h2>
       {b && <p><b>{estado === 'completo' ? 'No mês inteiro' : `Até o dia ${ate}`}, {dif === 0 ? `o mesmo que em ${passado}` : `${dinheiro(Math.abs(dif), moeda, true)} ${dif > 0 ? 'a mais' : 'a menos'} que em ${passado}`}.</b>
-        {(estado !== 'completo' || estadoAntes === 'parcial') && <span className="menor"> {estado !== 'completo' ? nome : passado} ainda tem extrato incompleto.</span>}</p>}
+        {(estado !== 'completo' || estadoAntes === 'parcial') && <span className="menor"> O extrato de {estado !== 'completo' ? nome : passado} ainda não está completo.</span>}</p>}
       <Legenda itens={[{ nome, cor: 'traco-atual' }, ...(b ? [{ nome: passado, cor: 'traco-antes' }] : [])]} />
       <Ritmo titulo={`Gasto acumulado em ${nome}${b ? `, comparado com ${passado}` : ''}`} atual={a} antes={b} dias={Math.max(dias, b?.length ?? 0)} moeda={moeda} nomes={[nome, passado]} />
     </section>
