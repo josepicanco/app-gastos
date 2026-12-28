@@ -32,7 +32,7 @@ const apareceu = (p: Previsto, d: string, ls: Lancamento[]) => ls.some(l => l.co
 
 export interface Fatura { cartao: Conta; fecha: string; vence: string; valor: number; partes: { nome: string; valor: number }[]; fechada: boolean }
 /** A fatura fechada que falta pagar e as próximas, com o que já se sabe delas: compras feitas, parcelas, assinaturas e a estimativa do resto. */
-export function faturas(c: Conta, pos: Posicao | undefined, imps: Importacao[], ls: Lancamento[], previstos: Previsto[], ate: string): Fatura[] {
+export function faturas(c: Conta, pos: Posicao | undefined, imps: Importacao[], ls: Lancamento[], previstos: Previsto[], ate: string, hoje: string): Fatura[] {
   const minhas = imps.filter(i => i.conta_id === c.id && /^fatura:\d{4}-\d\d-\d\d/.test(i.referencia)).sort((a, b) => a.fim < b.fim ? 1 : -1), ult = minhas[0]
   if (!ult) return []
   const vencDe = (i: Importacao) => i.referencia.slice(7, 17), diaVence = Math.min(...minhas.slice(0, 6).map(i => +vencDe(i).slice(8))), fechaAntes = maisMeses(ult.fim, -1)
@@ -40,16 +40,25 @@ export function faturas(c: Conta, pos: Posicao | undefined, imps: Importacao[], 
   const novas = meus.filter(l => l.importacao_id !== ult.id && l.data > ult.fim), r: Fatura[] = []
   const deve = soma([pos?.saldo ?? 0, -soma(novas.map(l => l.valor))])
   if (deve < 0) r.push({ cartao: c, fecha: ult.fim, vence: vencDe(ult), valor: deve, partes: [], fechada: true })
+  let sobra = Math.max(0, deve) // pago além da última fatura importada: abate das que fecharam depois dela
   const parcelas = (de: Lancamento[], k: number) => soma(de.flatMap(l => { const p = PARCELA.exec(l.descricao); return p && +p[1] + k <= +p[2] ? [l.valor] : [] }))
   const doCartao = previstos.filter(p => p.conta_id === c.id && p.situacao === 'ativo'), fixos = doCartao.filter(p => p.tipo === 'fixo'), estima = doCartao.filter(p => p.tipo === 'estimativa')
+  const ehFixo = (l: Lancamento) => fixos.some(p => p.padrao && miolo(l.descricao).startsWith(miolo(p.padrao)))
+  const porFatura: Lancamento[][] = [daUltima] // compras de cada fatura, a partir da última importada
   for (let k = 1; k < 40; k++) {
     const vence = maisMeses(vencDe(ult), k, diaVence); if (vence > ate) break
-    const de = maisDias(maisMeses(ult.fim, k - 1), 1), fecha = maisMeses(ult.fim, k)
-    const assin = soma(fixos.flatMap(p => datas(p, de, fecha).filter(d => !(k === 1 && apareceu(p, d, novas))).map(() => p.valor)))
-    const soltas = novas.filter(l => +(PARCELA.exec(l.descricao)?.[1] ?? 1) === 1 && !fixos.some(p => p.padrao && miolo(l.descricao).startsWith(miolo(p.padrao))))
-    const teto = soma(estima.flatMap(p => datas(p, de, fecha).map(() => p.valor))), resto = Math.min(0, soma([teto, k === 1 ? -soma(soltas.map(l => l.valor)) : 0]))
-    const partes = [{ nome: 'Compras já feitas', valor: k === 1 ? soma(novas.map(l => l.valor)) : 0 }, { nome: 'Parcelas', valor: soma([parcelas(daUltima, k), k > 1 ? parcelas(novas, k - 1) : 0]) }, { nome: 'Repetem todo mês', valor: assin }, { nome: 'Estimativa do resto', valor: resto }].filter(p => p.valor)
-    if (partes.length) r.push({ cartao: c, fecha, vence, valor: soma(partes.map(p => p.valor)), partes, fechada: false })
+    const de = maisDias(maisMeses(ult.fim, k - 1), 1), fecha = maisMeses(ult.fim, k), feitas = novas.filter(l => l.data >= de && l.data <= fecha), jaFechou = fecha < hoje
+    // a parcela que o banco já lançou não soma de novo com a que se esperava
+    const veio = feitas.some(l => +(PARCELA.exec(l.descricao)?.[1] ?? 1) > 1) || jaFechou
+    const esperadas = veio ? 0 : parcelas(porFatura[k - 1], 1)
+    const assin = jaFechou ? 0 : soma(fixos.flatMap(p => datas(p, de, fecha).filter(d => !apareceu(p, d, feitas)).map(() => p.valor)))
+    const soltas = feitas.filter(l => +(PARCELA.exec(l.descricao)?.[1] ?? 1) === 1 && !ehFixo(l))
+    const teto = jaFechou ? 0 : soma(estima.flatMap(p => datas(p, de, fecha).map(() => p.valor))), resto = Math.min(0, soma([teto, -soma(soltas.map(l => l.valor))]))
+    porFatura.push(veio ? feitas : [...feitas, ...porFatura[k - 1].flatMap(l => { const p = PARCELA.exec(l.descricao); return p && +p[1] < +p[2] ? [{ ...l, descricao: l.descricao.replace(PARCELA, ` - Parcela ${+p[1] + 1}/${p[2]}`) }] : [] })])
+    const partes = [{ nome: 'Compras já feitas', valor: soma(feitas.map(l => l.valor)) }, { nome: 'Parcelas', valor: esperadas }, { nome: 'Repetem todo mês', valor: assin }, { nome: 'Estimativa do resto', valor: jaFechou ? 0 : resto }].filter(p => p.valor)
+    const cheia = soma(partes.map(p => p.valor)), usa = jaFechou ? Math.min(sobra, -cheia) : 0; sobra = soma([sobra, -usa])
+    const valor = soma([cheia, usa])
+    if (valor < 0) r.push({ cartao: c, fecha, vence, valor, partes: jaFechou ? [] : partes, fechada: jaFechou })
   }
   return r
 }
@@ -79,7 +88,7 @@ export interface Previa { eventos: Evento[]; dias: { data: string; total: number
 export function prever({ contas: todas, posicao, importacoes, previstos, ls, hoje, ate }: { contas: Conta[]; posicao: Posicao[]; importacoes: Importacao[]; previstos: Previsto[]; ls: Lancamento[]; hoje: string; ate: string }): Previa {
   const contas = todas.filter(c => c.moeda === 'BRL'), pos = new Map(posicao.map(p => [p.conta_id, p])), bancos = contas.filter(c => c.tipo === 'conta' && pos.get(c.id)?.saldo != null), ids = new Set(bancos.map(c => c.id))
   const ativos = previstos.filter(p => p.situacao === 'ativo'), ev: Evento[] = [], dentro = (d: string) => d < hoje ? hoje : d
-  const fats = contas.filter(c => c.tipo === 'cartao').flatMap(c => faturas(c, pos.get(c.id), importacoes, ls, previstos, ate))
+  const fats = contas.filter(c => c.tipo === 'cartao').flatMap(c => faturas(c, pos.get(c.id), importacoes, ls, previstos, ate, hoje))
   fats.forEach(f => { if (f.cartao.paga_por && ids.has(f.cartao.paga_por) && f.vence <= ate) ev.push({ data: dentro(f.vence), vence: f.vence, conta_id: f.cartao.paga_por, valor: f.valor, nome: `Fatura ${f.cartao.nome}`, tipo: 'fatura', cartao: f.cartao.id, atrasado: f.vence < hoje, partes: f.partes, detalhe: f.fechada ? 'Fechada' : 'Previsão, ainda não fechou' }) })
   for (const p of ativos) {
     if (!ids.has(p.conta_id) && !(p.para_conta_id && ids.has(p.para_conta_id))) continue

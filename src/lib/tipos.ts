@@ -17,6 +17,8 @@ export interface Lancamento {
 }
 /** Saldo de uma conta num dia: parte do último saldo informado e soma os lançamentos depois dele. */
 export interface Posicao { conta_id: string; base_data: string | null; base_valor: number | null; fonte: 'extrato' | 'manual' | 'banco' | null; saldo: number | null }
+/** Conta do app ligada a uma conta no banco. O corte é o último dia que veio de extrato. */
+export interface Ligacao { conta_id: string; item: string; externa: string; nome: string; corte: string; lida_em: string | null }
 /** O que se espera que entre ou saia. Não é lançamento e não conta em total nenhum. */
 export interface Previsto {
   id: string; conta_id: string; para_conta_id: string | null; descricao: string; valor: number; tipo: 'fixo' | 'estimativa'

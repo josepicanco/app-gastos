@@ -6,6 +6,7 @@ import { diaBR, dinheiro, hoje, MESES } from './lib/dinheiro'
 import { lerCSV, lerFatura, lerOFX, ErroLeitura } from './lib/leitores'
 import { ErroApp } from './lib/rede'
 import type { Arquivo, Conta } from './lib/tipos'
+import { Bancos } from './Bancos'
 import { OpcoesConta } from './Lancar'
 
 const aviso = (e: unknown) => e instanceof ErroApp ? e.message
@@ -113,6 +114,7 @@ export function Importar({ base, ano, aoMudar }: { base: Base; ano: number; aoMu
             {r.desfazer && <button className="texto" disabled={ocupado} onClick={() => void desfazer(r)}>Desfazer</button>}
           </li>))}</ul>
       </section>
+      <Bancos base={base} aoMudar={aoMudar} />
       <Cobertura base={base} ano={ano} />
     </>
   )

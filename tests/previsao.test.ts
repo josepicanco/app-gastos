@@ -23,13 +23,19 @@ describe('previsão', () => {
     l('cartao', '2026-12-20', 'Loja C - Parcela 1/2', -30), l('cartao', '2026-12-21', 'Padaria', -10), l('cartao', '2026-12-22', 'Filmes Exemplo', -20)]
   it('faturas: a fechada, as parcelas, a assinatura que já veio e a estimativa do que falta', () => {
     const previstos = [pr({ conta_id: 'cartao', valor: -20, inicio: '2026-12-22', padrao: 'filmes exemplo' }), pr({ conta_id: 'cartao', valor: -200, tipo: 'estimativa', inicio: '2026-12-01' })]
-    const f = faturas(contas[1], pos('cartao', '2026-12-18', -360, -300), imps, ls, previstos, '2027-03-31')
+    const f = faturas(contas[1], pos('cartao', '2026-12-18', -360, -300), imps, ls, previstos, '2027-03-31', '2026-12-28')
     expect(f.map(x => [x.vence, x.valor, x.fechada])).toEqual([
       ['2026-12-28', -300, true],
       ['2027-01-25', -270, false], // 60 já feitas + parcela 3/4 de 50 + 160 que faltam da estimativa (200 menos 30 e 10)
       ['2027-02-25', -300, false], // 4/4 de 50 + 2/2 de 30 + assinatura 20 + 200
       ['2027-03-25', -220, false],
     ])
+  })
+  it('com o banco ligado: a fatura que fechou depois da última importada, já paga em parte, e a parcela que o banco lançou', () => {
+    const mais = [...ls, l('cartao', '2027-01-10', 'Loja A - Parcela 3/4', -50), l('cartao', '2027-01-20', 'Padaria', -5)]
+    // devia 300, pagou 300 e mais 100 da seguinte: saldo = -(60 + 50 + 5) + 100
+    const f = faturas(contas[1], pos('cartao', '2026-12-18', -15, -300), imps, mais, [], '2027-03-31', '2027-01-21')
+    expect(f.map(x => [x.vence, x.valor, x.fechada])).toEqual([['2027-01-25', -10, true], ['2027-02-25', -85, false]]) // 5 + 4/4 de 50 + 2/2 de 30
   })
   it('saldo dia a dia, conta que fica negativa e o que já aconteceu não repete', () => {
     const r = prever({ contas, posicao: [pos('banco', '2026-12-26', 1000), pos('cartao', '2026-12-18', -300)], importacoes: imps, previstos: [pr({ valor: -900, inicio: '2027-01-11', vezes: 2 }), pr({ valor: -80, inicio: '2026-12-27', padrao: 'boleto luz' }), pr({ valor: 500, inicio: '2027-01-05', mensal: false })],

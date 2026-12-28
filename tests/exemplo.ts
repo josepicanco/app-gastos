@@ -40,6 +40,7 @@ export function exemplo(ano: number, hoje: string) {
     contas, limites: [{ categoria_id: 'me', moeda: 'BRL', valor: 1800 }], regras: [], viagens: [],
     categorias: [...CATS.map(([id, nome], ordem) => ({ id, nome, ordem })), { id: 'ca1', nome: 'Casa', ordem: 20 }, { id: 'ed', nome: 'Educação', ordem: 21 }, { id: 'im', nome: 'Impostos', ordem: 22 }],
     importacoes: contas.filter(c => c.tipo !== 'dinheiro').map(c => ({ id: 'i' + c.id, conta_id: c.id, referencia: c.tipo === 'cartao' ? `fatura:${ano + 1}-01-05` : 'x', formato: 'ofx', inicio: `${ano - 1}-12-01`, fim: c.tipo === 'cartao' ? `${ano}-12-18` : fimMes, novos: 1 })),
+    ligacoes: [{ conta_id: 'ba', item: 'i', externa: 'e', nome: 'Banco Azul', corte: `${ano}-12-26`, lida_em: `${hoje}T10:00:00Z` }],
     recentes: ls.filter(l => l.data >= `${ano}-08-01` && l.data <= hoje),
     previstos: [
       { id: 'p1', conta_id: 'ba', para_conta_id: null, descricao: 'Empréstimo Exemplo', valor: -900, tipo: 'fixo', inicio: `${ano + 1}-01-11`, mensal: true, vezes: 8, fim: null, pulados: [], padrao: null, situacao: 'ativo' },
