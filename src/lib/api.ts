@@ -1,12 +1,15 @@
 import { createClient } from '@supabase/supabase-js'
 import type { Arquivo, Categoria, Conta, Importacao, Lancamento, Limite, Natureza, Regra, Viagem } from './tipos'
 import type { Classificada } from './classificar'
+import { comEspera, ErroApp, traduzir } from './rede'
 
-export const supa = createClient(import.meta.env.VITE_GASTOS_URL, import.meta.env.VITE_GASTOS_CHAVE)
-type Resp<T> = PromiseLike<{ data: T | null; error: { message: string } | null }>
+export const supa = createClient(import.meta.env.VITE_GASTOS_URL, import.meta.env.VITE_GASTOS_CHAVE, {
+  global: { fetch: comEspera((url, opcoes) => fetch(url, opcoes)) },
+})
+type Resp<T> = PromiseLike<{ data: T | null; error: { message: string; code?: string } | null }>
 async function ok<T>(p: Resp<T>): Promise<T> {
   const { data, error } = await p
-  if (error) throw new Error(/fetch|network/i.test(error.message) ? 'Sem conexão. Tente de novo.' : error.message)
+  if (error) throw new ErroApp(traduzir(error))
   return data as T
 }
 export interface Base { contas: Conta[]; categorias: Categoria[]; limites: Limite[]; regras: Regra[]; importacoes: Importacao[]; viagens: Viagem[] }
@@ -19,7 +22,7 @@ export async function carregarBase(): Promise<Base> {
     ok<Importacao[]>(supa.from('gastos_importacoes').select('id,conta_id,referencia,formato,inicio,fim,novos').order('fim')),
     ok<Viagem[]>(supa.from('gastos_viagens').select('id,nome,inicio,fim,cotacoes,nota').order('inicio')),
   ])
-  if (!contas.length) throw new Error('Este login não tem acesso ao app de gastos.')
+  if (!contas.length) throw new ErroApp('Este login não tem acesso ao app de gastos.')
   const peso = (c: Conta) => (c.titular === 'empresa' ? 100 : 0) + ['BRL', 'ARS', 'USD', 'UYU'].indexOf(c.moeda) * 10 + ['dinheiro', 'cartao', 'conta'].indexOf(c.tipo) // real antes de peso
   contas.sort((a, b) => peso(a) - peso(b))
   return { contas, categorias, limites, regras, importacoes, viagens }

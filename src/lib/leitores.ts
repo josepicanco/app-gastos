@@ -1,6 +1,7 @@
+import { ErroApp } from './rede'
 import type { Arquivo, Linha, Moeda } from './tipos'
 
-export class ErroLeitura extends Error {}
+export class ErroLeitura extends ErroApp {}
 
 const MESES = ['JAN', 'FEV', 'MAR', 'ABR', 'MAI', 'JUN', 'JUL', 'AGO', 'SET', 'OUT', 'NOV', 'DEZ']
 const p2 = (n: number | string) => String(n).padStart(2, '0')

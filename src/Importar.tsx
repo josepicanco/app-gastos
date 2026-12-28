@@ -4,8 +4,13 @@ import { classificar } from './lib/classificar'
 import { cobertura, type Situacao } from './lib/cobertura'
 import { diaBR, dinheiro, hoje, MESES } from './lib/dinheiro'
 import { lerCSV, lerFatura, lerOFX, ErroLeitura } from './lib/leitores'
+import { ErroApp } from './lib/rede'
 import type { Arquivo, Conta } from './lib/tipos'
 import { OpcoesConta } from './Lancar'
+
+const aviso = (e: unknown) => e instanceof ErroApp ? e.message
+  : (e as Error)?.name === 'PasswordException' ? 'Este PDF tem senha. Abra com a sua senha, salve uma cópia sem ela e mande a cópia.'
+  : 'Não consegui ler este arquivo. Baixe de novo e tente outra vez.'
 
 async function ler(f: File): Promise<Arquivo> {
   if (f.size > 15e6) throw new ErroLeitura('Arquivo grande demais.')
@@ -59,7 +64,7 @@ export function Importar({ base, ano, aoMudar }: { base: Base; ano: number; aoMu
     setOcupado(true); setRes([])
     for (const f of arquivos) {
       let partes: Arquivo[] = []
-      try { const a = await ler(f); partes = [a, ...a.mais ?? []] } catch (e) { setRes(x => [...x, { nome: f.name, texto: (e as Error).message, erro: true }]) }
+      try { const a = await ler(f); partes = [a, ...a.mais ?? []] } catch (e) { setRes(x => [...x, { nome: f.name, texto: aviso(e), erro: true }]) }
       for (const a of partes) {
         const nome = partes.length > 1 ? `${f.name}, ${a.tipoConta === 'cartao' ? 'cartão' : 'conta'} em ${a.moeda}` : f.name
         let r: Item
@@ -73,7 +78,7 @@ export function Importar({ base, ano, aoMudar }: { base: Base; ano: number; aoMu
             const s = (d: number) => dinheiro(Math.abs(a.linhas.filter(l => l.centavos * d > 0).reduce((t, l) => t + l.centavos, 0)) / 100, a.moeda)
             r = { nome, arquivo: a, marcas, candidatas, texto: `${diaBR(a.inicio)} a ${diaBR(a.fim)}, ${a.linhas.length} movimentações. Saiu ${s(-1)}, entrou ${s(1)}.` }
           }
-        } catch (e) { r = { nome, texto: (e as Error).message, erro: true } }
+        } catch (e) { r = { nome, texto: aviso(e), erro: true } }
         setRes(x => [...x, r])
       }
     }
@@ -82,12 +87,12 @@ export function Importar({ base, ano, aoMudar }: { base: Base; ano: number; aoMu
   async function confirmar(i: Item) {
     const conta = i.candidatas?.find(c => c.id === i.escolhida); if (!conta) return
     setOcupado(true)
-    try { const r = await gravar(i.nome, i.arquivo!, conta, i.marcas!); trocar(i.nome, { ...r, arquivo: undefined, erro: false }) } catch (e) { trocar(i.nome, { texto: (e as Error).message, erro: true }) }
+    try { const r = await gravar(i.nome, i.arquivo!, conta, i.marcas!); trocar(i.nome, { ...r, arquivo: undefined, erro: false }) } catch (e) { trocar(i.nome, { texto: aviso(e), erro: true }) }
     await aoMudar(); setOcupado(false)
   }
   async function desfazer(i: Item) {
     setOcupado(true)
-    try { await desfazerImportacao(i.desfazer!); trocar(i.nome, { texto: 'Desfeito. Nada deste arquivo ficou no app.', desfazer: null }) } catch (e) { trocar(i.nome, { texto: (e as Error).message, erro: true }) }
+    try { await desfazerImportacao(i.desfazer!); trocar(i.nome, { texto: 'Desfeito. Nada deste arquivo ficou no app.', desfazer: null }) } catch (e) { trocar(i.nome, { texto: aviso(e), erro: true }) }
     await aoMudar(); setOcupado(false)
   }
   return (

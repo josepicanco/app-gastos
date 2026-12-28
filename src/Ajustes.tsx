@@ -8,7 +8,7 @@ export function Ajustes({ base, moeda, mudarMoeda, moedas, aoMudar }: { base: Ba
   const [erro, setErro] = useState(''), [salvo, setSalvo] = useState('')
   async function rodar(f: () => Promise<unknown>, aviso: string) {
     setErro(''); setSalvo('')
-    try { await f(); await aoMudar(); setSalvo(aviso) } catch (e) { setErro(/duplicate|unique/i.test((e as Error).message) ? 'Já existe com esse nome.' : (e as Error).message) }
+    try { await f(); await aoMudar(); setSalvo(aviso) } catch (e) { setErro((e as Error).message) }
   }
   return (
     <>
