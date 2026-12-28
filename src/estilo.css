@@ -66,6 +66,7 @@ main > .opcoes [aria-pressed=true] { background: light-dark(#fff, #2f3a34) }
 .linha { fill: none; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round } .linha-atual { stroke: var(--c-saiu) } .linha-antes { stroke: var(--fraca); opacity: .7; stroke-width: 2 } .bola { fill: var(--c-saiu); stroke: var(--papel); stroke-width: 2 } .bola-antes { fill: var(--fraca) }
 
 .linha-saldo { stroke: var(--c-entrou) } .linha-falta { stroke: var(--alerta) } .area-falta { fill: var(--alerta); opacity: .14 } .bola-saldo { fill: var(--c-entrou) } .bola-falta { fill: var(--alerta) } .centro { text-align: center }
+@media (max-width: 999px) { .previa > .pilha { display: contents } .previa .meta { order: 1 } .previa .depois-meta { order: 2 } }
 .alarme { border-left: 4px solid var(--alerta) } .alarme button { justify-self: start } .acoes { display: flex; flex-wrap: wrap; gap: 8px }
 .vem li > button, .vem li > div { width: calc(100% + 16px); margin: 0 -8px; padding: 8px; border: 0; background: none; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; text-align: left; min-height: 48px; align-items: center } .vem .num { text-align: right } .vem .num small { display: block; font-weight: 400 }
 .sugestoes li { display: grid; gap: 6px; padding: 10px 0; border-bottom: 1px solid var(--linha) } .sugestoes .linha-sug { display: flex; justify-content: space-between; gap: 12px } .sugestoes small { display: block }

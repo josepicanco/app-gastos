@@ -32,7 +32,7 @@ export function Meta({ base, ls, inicio, fim, lado, ano }: { base: Base; ls: Lan
   if (!usos.length && lado === 'empresa') return null
   const juros = usos.reduce((s, u) => s + Math.round(u.juros * 100), 0) / 100, porMes = MESES.map((_, i) => usos.reduce((s, u) => s + Math.round(u.porMes[i] * 100), 0) / 100), agora = usos.filter(u => u.agora < 0), sel = ponta ?? m
   return (
-    <section className={`cartao ${agora.length ? 'alarme' : ''}`}><h2>Meta: não usar o cheque especial</h2>
+    <section className={`cartao meta ${agora.length ? 'alarme' : ''}`}><h2>Meta: não usar o cheque especial</h2>
       {agora.length ? agora.map(u => <p key={u.conta.id} className="perigo"><b>{u.conta.nome} está {real(-u.agora)} no negativo.</b></p>)
         : usos.length ? usos.filter(u => u.ultimo).map(u => <p key={u.conta.id} className="salvo"><b>{u.conta.nome} está fora do cheque especial desde {curta(maisDias(u.ultimo, 1))}.</b></p>)
         : <p className="salvo"><b>Nenhuma conta ficou negativa em {ano}.</b></p>}
@@ -53,7 +53,7 @@ export function Previsao({ base, lado, ano, doAno, aoMudar }: { base: Base; lado
   const fecha = async () => { setAberto(null); setVer(null); await aoMudar() }
   const temRenda = cadastrados.some(x => x.p.valor > 0 && !x.p.para_conta_id)
   return (
-    <div className="grade-mes">
+    <div className="grade-mes previa">
       <div className="pilha">
         <Opcoes rotulo="Período" valor={dias} mudar={setDias} itens={[['30', '30 dias'], ['60', '60 dias'], ['90', '90 dias']]} />
         <section className={`cartao total ${ruins.length ? 'alarme' : ''}`}><h2>Menor saldo até {curta(ate)}</h2>
@@ -79,7 +79,7 @@ export function Previsao({ base, lado, ano, doAno, aoMudar }: { base: Base; lado
               <span className={`num ${e.valor > 0 ? 'entra' : ''}`}>{e.valor > 0 ? '+' : ''}{real(e.valor)}{i === v.length - 1 && <small className={total.get(d)! < 0 ? 'perigo' : ''}>fica {real(total.get(d)!)}</small>}</span></button></li>)}</ul></div>)}
         </section>
         {sug.length > 0 && <Sugestoes {...{ sug, base, aoMudar }} />}
-        {cadastrados.length > 0 && <section className="cartao"><h2>Previstos cadastrados</h2>
+        {cadastrados.length > 0 && <section className="cartao depois-meta"><h2>Previstos cadastrados</h2>
           <ul className="vem">{cadastrados.map(({ p, proxima }) => <li key={p.id}><button onClick={() => setAberto({ p, data: proxima })}><span className="desc">{p.descricao}<small>{nome.get(p.conta_id)?.nome}{p.para_conta_id ? ` para ${nome.get(p.para_conta_id)?.nome}` : ''}, {p.tipo === 'estimativa' ? 'por mês' : p.mensal ? `todo mês, próximo em ${curta(proxima)}${p.vezes ? `, ${restam(p, proxima)} vezes` : ''}` : `em ${curta(proxima)}`}</small></span><span className={`num ${p.valor > 0 ? 'entra' : ''}`}>{real(p.valor)}</span></button></li>)}</ul></section>}
       </div>
       {aberto && <Editar key={aberto.p?.id ?? 'novo'} {...{ base, lado, ...aberto }} aoFechar={() => setAberto(null)} aoSalvar={fecha} />}
