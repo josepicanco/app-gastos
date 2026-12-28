@@ -58,7 +58,7 @@ function Categorias({ gastos, base, moeda, est }: { gastos: Lancamento[]; base: 
   const med = media(c.v, est), todos = -soma(gastos), m = ponta ?? sel ?? est.reduce((u, e, i) => e !== 'futuro' && c.v[i] > 0 ? i : u, 0)
   return (
     <section className="cartao g12 cats"><h2>Categorias ao longo do ano</h2>
-      <div className="cat-lista"><ul className="cat-linhas">{linhas.map(x => <li key={x.id}><button aria-pressed={x.id === c.id} onClick={() => { setId(x.id); setSel(null); foco.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) }}><span className="nome">{x.nome}</span><Mini v={x.v} estados={est} /><span className="num">{dinheiro(x.total, moeda, true)}</span></button></li>)}</ul></div>
+      <div className="cat-lista"><ul className="cat-linhas">{linhas.map(x => <li key={x.id}><button aria-pressed={x.id === c.id} onClick={() => { setId(x.id); setSel(null); requestAnimationFrame(() => foco.current?.scrollIntoView({ block: 'nearest' })) }}><span className="nome">{x.nome}</span><Mini v={x.v} estados={est} /><span className="num">{dinheiro(x.total, moeda, true)}</span></button></li>)}</ul></div>
       <div className="cat-foco" ref={foco}><h3 className="forte">{c.nome}</h3>
         <Colunas titulo={`Gasto com ${c.nome} em cada mês`} series={[{ nome: c.nome, cor: 'cor-saiu', v: c.v }]} estados={est} moeda={moeda} escolhido={m} escolher={setSel} apontar={setPonta} referencia={{ nome: 'média', v: med }} altura={220} />
         <Legenda itens={[...(med > 0 ? [{ nome: `Média de ${dinheiro(med, moeda, true)} por mês completo`, cor: 'cor-ref' }] : [])]} parcial={est.some((e, i) => e === 'parcial' && c.v[i] > 0)} />
