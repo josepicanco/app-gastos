@@ -5,6 +5,8 @@ import { diaBR, dinheiro, hoje, lerValor } from './lib/dinheiro'
 import type { Conta, Lancamento, Moeda, Posicao } from './lib/tipos'
 import { Folha } from './ui'
 
+const dono = (c: Conta) => c.titular === 'empresa' && !/empresa/i.test(c.nome) ? `${c.nome}, empresa` : c.nome
+
 const cent = (v: number) => Math.round(v * 100)
 const total = (v: number[]) => v.reduce((s, x) => s + cent(x), 0) / 100
 const diaMes = (d: string) => d.slice(0, 4) === hoje().slice(0, 4) ? diaBR(d).slice(0, 5) : diaBR(d)
@@ -23,12 +25,12 @@ export function Tenho({ base, lado, aoMudar }: { base: Base; lado: Lado; aoMudar
   const [abre, setAbre] = useState(false), { com, contas, cartoes, sem } = separar(base, lado)
   const reais = contas.filter(x => x.c.moeda === 'BRL'), fora = contas.filter(x => x.c.moeda !== 'BRL'), faturas = cartoes.filter(x => x.c.moeda === 'BRL')
   const tenho = total(reais.map(x => x.p.saldo)), devo = total(faturas.map(x => x.p.saldo)), semReal = sem.filter(c => c.tipo === 'conta' && c.moeda === 'BRL')
-  const ruins = com.filter(x => naoBate(base, x.c).length), nome = (c: Conta) => lado === 'tudo' && c.titular === 'empresa' ? `${c.nome}, empresa` : c.nome
-  const linha = (x: ComSaldo) => <li key={x.c.id}><span>{nome(x.c)}<small>{quando(x)}</small></span><b>{dinheiro(x.p.saldo, x.c.moeda)}</b></li>
+  const ruins = com.filter(x => naoBate(base, x.c).length)
+  const linha = (x: ComSaldo) => <li key={x.c.id}><span>{dono(x.c)}<small>{quando(x)}</small></span><b>{dinheiro(x.p.saldo, x.c.moeda)}</b></li>
   return (
     <section className="cartao total tenho"><h2>O que tem nas contas</h2>
       {reais.length ? <><strong className={tenho < 0 ? 'perigo' : ''}>{dinheiro(tenho, 'BRL')}</strong></> : <p>Nenhum saldo informado ainda.</p>}
-      <ul className="saldos">{reais.map(linha)}{semReal.map(c => <li key={c.id} className="sem"><span>{nome(c)}<small>Falta o extrato ou o saldo</small></span><b>sem saldo</b></li>)}</ul>
+      <ul className="saldos">{reais.map(linha)}{semReal.map(c => <li key={c.id} className="sem"><span>{dono(c)}<small>Falta o extrato ou o saldo</small></span><b>sem saldo</b></li>)}</ul>
       {fora.length > 0 && <><h3>Em outras moedas, fora do total</h3><ul className="saldos">{fora.map(linha)}</ul></>}
       {faturas.length > 0 && <><h3>Faturas a pagar</h3><ul className="saldos">{faturas.map(linha)}</ul>
         <p className="depois"><span>Depois de pagar as faturas</span><b className={tenho + devo < 0 ? 'perigo' : ''}>{dinheiro(total([tenho, devo]), 'BRL')}</b></p></>}
@@ -49,8 +51,8 @@ function Conferir({ base, lado, aoMudar }: { base: Base; lado: Lado; aoMudar: ()
   return (
     <>
       <p className="menor">O saldo de cada conta parte do último saldo informado e soma o que foi lançado depois. Se algo não bater, a diferença aparece aqui.</p>
-      {com.map(x => <div key={x.c.id} className="conferir"><div className="cab"><h3>{x.c.nome}{x.c.titular === 'empresa' ? ', empresa' : ''}</h3><b>{dinheiro(x.p.saldo, x.c.moeda)}</b></div><small>{quando(x)}</small>{nota(x.c)}{x.c.tipo !== 'cartao' && <Informar c={x.c} aoMudar={aoMudar} />}</div>)}
-      {sem.map(c => <div key={c.id} className="conferir"><div className="cab"><h3>{c.nome}{c.titular === 'empresa' ? ', empresa' : ''}{c.moeda === 'BRL' ? '' : `, em ${c.moeda}`}</h3><span>sem saldo</span></div><Informar c={c} aoMudar={aoMudar} /></div>)}
+      {com.map(x => <div key={x.c.id} className="conferir"><div className="cab"><h3>{dono(x.c)}</h3><b>{dinheiro(x.p.saldo, x.c.moeda)}</b></div><small>{quando(x)}</small>{nota(x.c)}{x.c.tipo !== 'cartao' && <Informar c={x.c} aoMudar={aoMudar} />}</div>)}
+      {sem.map(c => <div key={c.id} className="conferir"><div className="cab"><h3>{dono(c)}{c.moeda === 'BRL' ? '' : `, em ${c.moeda}`}</h3><span>sem saldo</span></div><Informar c={c} aoMudar={aoMudar} /></div>)}
     </>
   )
 }

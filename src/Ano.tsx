@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { comparar, de, estados as verEstados, media, mesDe, porMes, resumo, soma, type Estado } from './lib/analise'
 import { dinheiro, hoje, MESES } from './lib/dinheiro'
 import type { Lancamento, Moeda, Posicao } from './lib/tipos'
@@ -53,12 +53,13 @@ function Categorias({ gastos, base, moeda, est }: { gastos: Lancamento[]; base: 
   const linhas = [...base.categorias.map(c => ({ id: c.id, nome: c.nome })), { id: SEM, nome: 'Sem categoria' }]
     .map(c => { const v = porMes(gastos.filter(l => (l.categoria_id ?? SEM) === c.id)).map(x => -x || 0); return { ...c, v, total: v.reduce((a, b) => a + Math.round(b * 100), 0) / 100 } }).filter(c => c.v.some(x => x !== 0)).sort((a, b) => b.total - a.total)
   const [id, setId] = useState(linhas[0]?.id), [sel, setSel] = useState<number | null>(null), [ponta, setPonta] = useState<number | null>(null), c = linhas.find(x => x.id === id) ?? linhas[0]
+  const foco = useRef<HTMLDivElement>(null)
   if (!c) return null
   const med = media(c.v, est), todos = -soma(gastos), m = ponta ?? sel ?? est.reduce((u, e, i) => e !== 'futuro' && c.v[i] > 0 ? i : u, 0)
   return (
     <section className="cartao g12 cats"><h2>Categorias ao longo do ano</h2>
-      <div className="cat-lista"><ul className="cat-linhas">{linhas.map(x => <li key={x.id}><button aria-pressed={x.id === c.id} onClick={() => { setId(x.id); setSel(null) }}><span className="nome">{x.nome}</span><Mini v={x.v} estados={est} /><span className="num">{dinheiro(x.total, moeda, true)}</span></button></li>)}</ul></div>
-      <div className="cat-foco"><h3 className="forte">{c.nome}</h3>
+      <div className="cat-lista"><ul className="cat-linhas">{linhas.map(x => <li key={x.id}><button aria-pressed={x.id === c.id} onClick={() => { setId(x.id); setSel(null); foco.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) }}><span className="nome">{x.nome}</span><Mini v={x.v} estados={est} /><span className="num">{dinheiro(x.total, moeda, true)}</span></button></li>)}</ul></div>
+      <div className="cat-foco" ref={foco}><h3 className="forte">{c.nome}</h3>
         <Colunas titulo={`Gasto com ${c.nome} em cada mês`} series={[{ nome: c.nome, cor: 'cor-saiu', v: c.v }]} estados={est} moeda={moeda} escolhido={m} escolher={setSel} apontar={setPonta} referencia={{ nome: 'média', v: med }} altura={220} />
         <Legenda itens={[...(med > 0 ? [{ nome: `Média de ${dinheiro(med, moeda, true)} por mês completo`, cor: 'cor-ref' }] : [])]} parcial={est.some((e, i) => e === 'parcial' && c.v[i] > 0)} />
         <Leitura titulo={`${MESES[m]}${est[m] === 'parcial' ? ', ainda incompleto' : ''}`} itens={[{ nome: 'Gasto', valor: dinheiro(c.v[m], moeda, true) }, { nome: 'No ano', valor: dinheiro(c.total, moeda, true) }, { nome: 'Do total', valor: `${(todos > 0 ? c.total / todos * 100 : 0).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%` }]} />
