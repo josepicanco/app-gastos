@@ -2,7 +2,7 @@ export type Moeda = 'BRL' | 'ARS' | 'USD' | 'UYU'
 export type Natureza = 'gasto' | 'receita' | 'transferencia' | 'repasse'
 export type Titular = 'pessoal' | 'empresa'
 export type TipoConta = 'conta' | 'cartao' | 'dinheiro'
-export interface Conta { id: string; nome: string; tipo: TipoConta; moeda: Moeda; titular: Titular; marcas: string[] }
+export interface Conta { id: string; nome: string; tipo: TipoConta; moeda: Moeda; titular: Titular; marcas: string[]; paga_por: string | null }
 export interface Categoria { id: string; nome: string; ordem: number }
 export interface Limite { categoria_id: string; moeda: Moeda; valor: number }
 export interface Regra { padrao: string; categoria_id: string | null; natureza: Natureza | null; titular: Titular | null }
@@ -14,8 +14,14 @@ export interface Lancamento {
   natureza: Natureza; categoria_id: string | null; chave: string | null; par_id: string | null; nota: string | null
   viagem_id: string | null; aguarda: string | null
 }
+/** Saldo de uma conta num dia: parte do último saldo informado e soma os lançamentos depois dele. */
+export interface Posicao { conta_id: string; base_data: string | null; base_valor: number | null; fonte: 'extrato' | 'manual' | 'banco' | null; saldo: number | null }
+/** Entre dois saldos informados, o que os lançamentos não explicam. */
+export interface Conferencia { conta_id: string; de: string; ate: string; diferenca: number }
 /** Linha lida de um arquivo, antes de receber categoria. Valor em centavos: negativo sai, positivo entra. */
 export interface Linha { data: string; descricao: string; centavos: number; chave: string; natureza?: Natureza; saque?: boolean; nota?: string }
+/** Saldo no fim de um dia, em centavos. O inicial só entra se ainda não houver saldo nesse dia. Em cartão, é negativo: o total da fatura. */
+export interface SaldoLido { data: string; centavos: number; inicial?: boolean }
 export interface Arquivo {
   formato: 'ofx' | 'csv' | 'pdf'; tipoConta: 'conta' | 'cartao'; moeda: Moeda
   referencia: string; inicio: string; fim: string; linhas: Linha[]
@@ -23,6 +29,7 @@ export interface Arquivo {
   diferenca?: number
   /** o que identifica a conta dentro do arquivo; só o hash disto é guardado */
   marcas: string[]
+  saldos?: SaldoLido[]
   /** o mesmo arquivo pode trazer outra conta ou moeda */
   mais?: Arquivo[]
 }

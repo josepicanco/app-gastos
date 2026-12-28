@@ -6,6 +6,8 @@ export class ErroLeitura extends ErroApp {}
 const MESES = ['JAN', 'FEV', 'MAR', 'ABR', 'MAI', 'JUN', 'JUL', 'AGO', 'SET', 'OUT', 'NOV', 'DEZ']
 const p2 = (n: number | string) => String(n).padStart(2, '0')
 const iso = (a: number | string, m: number | string, d: number | string) => `${a}-${p2(m)}-${p2(d)}`
+const vespera = (d: string) => new Date(Date.parse(d + 'T00:00:00Z') - 86400000).toISOString().slice(0, 10)
+const somar = (ls: Linha[]) => ls.reduce((s, l) => s + l.centavos, 0)
 const ultimoDia = (a: number, m: number) => new Date(Date.UTC(a, m, 0)).getUTCDate()
 
 /** "1.234,56" ou "−R$ 10,00" em centavos, sem passar por ponto flutuante */
@@ -128,7 +130,13 @@ export function lerOFX(texto: string, nome = ''): Arquivo {
     if (/nu pagamentos/i.test(texto)) throw new ErroLeitura('Para a fatura do Nubank, use o PDF.')
     return montarCartao('ofx', moeda as Moeda, itens.map(x => ({ ...x, bruta: x.bruta.trim() })), marcas, i ? data(i) : undefined, f ? data(f) : undefined)
   }
-  return montarConta('ofx', moeda as Moeda, itens, marcas, i ? data(i) : undefined, f ? data(f) : undefined)
+  const a = montarConta('ofx', moeda as Moeda, itens, marcas, i ? data(i) : undefined, f ? data(f) : undefined)
+  const bal = texto.match(/<LEDGERBAL>([\s\S]*?)(?:<\/LEDGERBAL>|<AVAILBAL>|<\/STMTRS>)/i)?.[1]
+  if (bal && campo(bal, 'BALAMT')) {
+    const em = campo(bal, 'DTASOF') ? data(campo(bal, 'DTASOF')) : a.fim, c = centavosPonto(campo(bal, 'BALAMT'))
+    a.saldos = [...(em === a.fim ? [{ data: vespera(a.inicio), centavos: c - somar(a.linhas), inicial: true }] : []), { data: em, centavos: c }]
+  }
+  return a
 }
 
 function lerLinhas(texto: string, sep = ','): string[][] {
@@ -215,7 +223,11 @@ export function lerCSV(texto: string, nome: string): Arquivo {
     const datas = linhas.map(l => l.data).sort()
     const p = nome.match(/(\d{2})-(\d{2})-(\d{4})_(\d{2})-(\d{2})-(\d{4})/)
     const ini = p ? iso(p[3], p[2], p[1]) : datas[0], fim = p ? iso(p[6], p[5], p[4]) : datas[datas.length - 1]
-    return { formato: 'csv', tipoConta: 'conta', moeda: moeda as Moeda, referencia: `global:${ini}:${fim}`, inicio: ini, fim, linhas, marcas: [`global:${moeda}`] }
+    const ordem = t.map((l, i) => ({ l, k: l['Date Time']?.replace(/^(\d+)-(\d+)-(\d+)/, '$3-$2-$1') || iso(...(l.Date.split('-').reverse() as [string, string, string])), i })).sort((a, b) => a.k < b.k ? -1 : a.k > b.k ? 1 : b.i - a.i)
+    const correr = (l: Record<string, string>) => l['Running Balance'] ? centavosPonto(l['Running Balance']) : null
+    const [prim, ult] = [ordem[0].l, ordem[ordem.length - 1].l], s0 = correr(prim), s1 = correr(ult)
+    const saldos = s0 !== null && s1 !== null ? [{ data: vespera(ini), centavos: s0 - centavosPonto(prim.Amount), inicial: true }, { data: fim, centavos: s1 }] : undefined
+    return { saldos, formato: 'csv', tipoConta: 'conta', moeda: moeda as Moeda, referencia: `global:${ini}:${fim}`, inicio: ini, fim, linhas, marcas: [`global:${moeda}`] }
   }
   if (cab.includes('Identificador') && cab.includes('Valor')) {
     return montarConta('csv', 'BRL', t.map(l => {
@@ -268,7 +280,7 @@ function lerExtratoMP(ls: string[], tudo: string): Arquivo {
   if (fechar(soltas).length) erro += 1e6 // descrição que não encaixou em nenhuma linha
   ajustarMP(linhas); separarIguais(linhas)
   const inicio = iso(per[3], per[2], per[1]), ate = iso(per[6], per[5], per[4])
-  return { formato: 'pdf', tipoConta: 'conta', moeda: 'BRL', referencia: `extrato:${inicio}:${ate}`, inicio, fim: ate, linhas, marcas: ['mercadopago:conta'], diferenca: erro + Math.abs(centavosBR(fim[1]) - saldo) }
+  return { formato: 'pdf', tipoConta: 'conta', moeda: 'BRL', referencia: `extrato:${inicio}:${ate}`, inicio, fim: ate, linhas, saldos: [{ data: vespera(inicio), centavos: centavosBR(ini[1]), inicial: true }, { data: ate, centavos: centavosBR(fim[1]) }], marcas: ['mercadopago:conta'], diferenca: erro + Math.abs(centavosBR(fim[1]) - saldo) }
 }
 
 /** Fatura do cartão Mercado Pago (Mercado Livre). */
@@ -303,7 +315,9 @@ function lerFaturaMP(ls: string[], tudo: string): Arquivo {
   const ant = tudo.match(/(?:Total da fatura de|Fatura anterior|Saldo anterior)[^\n]*?([\d.]+,\d{2})/i)
   const dif = [soma - total, ...(ant ? [centavosBR(ant[1]) + soma - pago - total] : [])].sort((a, b) => Math.abs(a) - Math.abs(b))[0]
   const mesAntes = new Date(Date.UTC(aF, mF - 2, +fecha.slice(8) + 1)).toISOString().slice(0, 10)
-  return { formato: 'pdf', tipoConta: 'cartao', moeda: 'BRL', referencia: `fatura:${venc}`, inicio: de ? comAno(de[1], de[2]) : mesAntes, fim: fecha, linhas, diferenca: dif, marcas: ['mercadopago:cartao'] }
+  const inicio = de ? comAno(de[1], de[2]) : mesAntes
+  const saldos = [...(ant ? [{ data: vespera(inicio), centavos: -centavosBR(ant[1]), inicial: true }] : []), { data: fecha, centavos: -total }]
+  return { formato: 'pdf', tipoConta: 'cartao', moeda: 'BRL', referencia: `fatura:${venc}`, inicio, fim: fecha, linhas, saldos, diferenca: dif, marcas: ['mercadopago:cartao'] }
 }
 
 /** Extrato do RedotPay em PDF. Compra no cartão sai na moeda da loja; recarga e retirada, em dólar digital, são só transferência. */
@@ -340,6 +354,11 @@ function lerRedotPay(ls: string[], tudo: string): Arquivo {
     partes.get(qual)!.linhas.push(linha)
   }
   fechar()
+  const quadro = tudo.match(/Available Balance\n([\s\S]*?)\nAs of/)?.[1], dolar = partes.get('conta:USD')
+  if (quadro && dolar) { // o que não é dólar digital fica de fora
+    const v = [...quadro.matchAll(/^USD[TC]?\n([\d,]+(?:\.\d+)?)$/gm)].map(m => centavosPonto(m[1].replace(/,/g, '')))
+    if (v.length) dolar.saldos = [{ data: fim, centavos: v.reduce((a, b) => a + b, 0) }]
+  }
   const [um, ...mais] = [...partes.values()].sort((a, b) => a.tipoConta.localeCompare(b.tipoConta))
   if (!um) throw new ErroLeitura('Não encontrei lançamentos neste extrato.')
   return mais.length ? { ...um, mais } : um
@@ -392,6 +411,7 @@ export function lerFatura(textos: string[]): Arquivo {
     formato: 'pdf', tipoConta: 'cartao', moeda: 'BRL', referencia: `fatura:${venc}`,
     inicio: comAno(per[1], per[2]), fim: fecha, linhas,
     marcas: [...new Set(ls.flatMap(l => l.match(/^\d{2} [A-Z]{3} [•·.*]{4} ?(\d{4}) /)?.[1] ?? []))].map(n => `nubank:final:${n}`),
-    ...(anterior !== null && total !== null ? { diferenca: anterior + soma - total } : {}),
+    // o período começa no dia em que a fatura anterior fechou
+    ...(anterior !== null && total !== null ? { diferenca: anterior + soma - total, saldos: [{ data: comAno(per[1], per[2]), centavos: -anterior, inicial: true }, { data: fecha, centavos: -total }] } : {}),
   }
 }
