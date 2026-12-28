@@ -94,6 +94,30 @@ export function Ritmo({ titulo, atual, antes, dias, moeda, nomes }: { titulo: st
   )
 }
 
+/** O saldo previsto, dia a dia. A linha do zero fica sempre à vista, e o que passa dela aparece em vermelho. */
+export function SaldoPrevisto({ titulo, dias, rotulo }: { titulo: string; dias: { data: string; total: number }[]; rotulo: (d: string) => string }) {
+  const [r, w] = useLargura(), [em, setEm] = useState<number | null>(null), altura = 210, v = dias.map(d => d.total), alto = Math.max(0, ...v), baixo = Math.min(0, ...v), passo = marcas(Math.max(alto, -baixo) || 1)[1]
+  const linhas: number[] = []; for (let i = Math.floor(baixo / passo); i <= Math.ceil(alto / passo); i++) linhas.push(i * passo)
+  const topo = linhas[linhas.length - 1], pe = linhas[0], nome = (x: number) => x < 0 ? `−${eixo(-x)}` : eixo(x), esq = Math.max(...linhas.map(x => nome(x).length)) * 6.6 + 8
+  const x = (i: number) => esq + (w - esq - 6) * i / Math.max(1, dias.length - 1), y = (n: number) => TOPO + (altura - TOPO - PE) * (1 - (n - pe) / (topo - pe || 1))
+  const traco = v.map((n, i) => i ? `H${x(i).toFixed(1)}V${y(n).toFixed(1)}` : `M${x(0)} ${y(n).toFixed(1)}`).join('')
+  const mirar = (e: React.PointerEvent<SVGSVGElement>) => { const p = e.currentTarget.getBoundingClientRect(); setEm(Math.min(dias.length - 1, Math.max(0, Math.round((e.clientX - p.left - esq) / (w - esq - 6) * (dias.length - 1))))) }
+  const menor = v.indexOf(Math.min(...v)), i = em ?? menor, marcos = [0, Math.round((dias.length - 1) / 2), dias.length - 1]
+  return (
+    <div ref={r} className="grafico">
+      <svg width={w} height={altura} viewBox={`0 0 ${w} ${altura}`} role="img" aria-label={titulo} onPointerMove={mirar} onPointerDown={mirar} onPointerLeave={() => setEm(null)}>
+        <defs><clipPath id="acima"><rect x={0} y={0} width={w} height={y(0)} /></clipPath><clipPath id="abaixo"><rect x={0} y={y(0)} width={w} height={altura} /></clipPath></defs>
+        {linhas.map(n => <g key={n}><line className={n ? 'grade' : 'base'} x1={esq} x2={w} y1={y(n)} y2={y(n)} /><text className="tique" x={esq - 6} y={y(n) + 4} textAnchor="end">{nome(n)}</text></g>)}
+        <path className="area-falta" clipPath="url(#abaixo)" d={`${traco}V${y(0)}H${x(0)}z`} />
+        <path className="linha linha-saldo" clipPath="url(#acima)" d={traco} /><path className="linha linha-falta" clipPath="url(#abaixo)" d={traco} />
+        <line className="mira" x1={x(i)} x2={x(i)} y1={TOPO} y2={altura - PE} /><circle className={`bola ${v[i] < 0 ? 'bola-falta' : 'bola-saldo'}`} cx={x(i)} cy={y(v[i])} r={5} />
+        {marcos.map(m => <text key={m} className="tique" x={x(m)} y={altura - 7} textAnchor={m === 0 ? 'start' : m === dias.length - 1 ? 'end' : 'middle'}>{rotulo(dias[m].data)}</text>)}
+      </svg>
+      <p className="menor centro" aria-live="polite">{em === null ? 'Menor saldo: ' : ''}<b className={v[i] < 0 ? 'perigo' : ''}>{dinheiro(v[i], 'BRL')}</b> em {rotulo(dias[i].data)}</p>
+    </div>
+  )
+}
+
 /** Doze colunas pequenas ao lado do nome, para bater o olho na evolução. */
 export const Mini = ({ v, estados }: { v: number[]; estados: Estado[] }) => {
   const maior = Math.max(1, ...v)

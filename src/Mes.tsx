@@ -4,6 +4,7 @@ import { dinheiro, hoje, MESES, p2 } from './lib/dinheiro'
 import type { Lancamento, Moeda } from './lib/tipos'
 import { Legenda, Ritmo } from './Graficos'
 import { CartaoViagem, Entradas, Falta, Placar, PorCategoria, PorConta, type Vista } from './partes'
+import { Aviso } from './Previsao'
 import { Tenho } from './Saldos'
 import { Opcoes } from './ui'
 
@@ -22,7 +23,7 @@ function RitmoDoMes({ gastos, antes, ano, mes, moeda, estado, estadoAntes, ultim
   )
 }
 
-export function Mes({ todos, ls, base, moeda, ano, mes, lado, ano12, antes, editar, abrirViagem, aoMudar }: Vista & { mes: number; editar: (l: Lancamento) => void; aoMudar: () => Promise<void> }) {
+export function Mes({ todos, ls, base, moeda, ano, mes, lado, ano12, antes, editar, abrirViagem, aoMudar, verPrevisao }: Vista & { verPrevisao: () => void; mes: number; editar: (l: Lancamento) => void; aoMudar: () => Promise<void> }) {
   const [filtro, setFiltro] = useState<string | null>(null), [ver, setVer] = useState<'saidas' | 'entradas' | 'tudo'>('saidas'), [busca, setBusca] = useState('')
   const contas = new Map(base.contas.map(c => [c.id, c])), cats = new Map(base.categorias.map(c => [c.id, c.nome]))
   const gastos = de(ls, 'gasto'), b = busca.trim().toLowerCase(), ym = `${ano}-${p2(mes)}`
@@ -35,6 +36,7 @@ export function Mes({ todos, ls, base, moeda, ano, mes, lado, ano12, antes, edit
   return (
     <div className="grade-mes">
       <div className="pilha">
+        {agora && <Aviso {...{ base, lado }} abrir={verPrevisao} />}
         <section className="cartao total">
           <Placar titulo={`Entrou menos saiu em ${MESES[mes - 1]}${agora ? ', até agora' : ''}`} {...{ ls: todos, base, moeda, lado }} />
           <Falta {...{ base, moeda, ano, mes, lado }} />

@@ -1,3 +1,4 @@
+import { hoje } from './dinheiro'
 import { ErroApp } from './rede'
 import type { Arquivo, Linha, Moeda } from './tipos'
 
@@ -365,9 +366,47 @@ function lerRedotPay(ls: string[], tudo: string): Arquivo {
 }
 
 /** Fatura do Nubank ou do Mercado Pago, ou extrato da conta Mercado Pago, em PDF, já em linhas de texto. */
+const MES_LONGO = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro']
+const TIPOS_CAIXA: [RegExp, string][] = [
+  [/^(pix enviado|deb pix chave|deb pix qr cod (din|est)|pagamento pix) /i, 'Pix para '], [/^(pix recebido|cred pix chave|cred pix) (dados conta )?/i, 'Pix de '],
+  [/^(pagamento de boleto|pag boleto ibc) /i, 'Boleto '], [/^(pagamento orgao governo|pag orgaos gov ibc) /i, ''], [/^pag prefeitura ibc /i, 'Prefeitura, '],
+  [/^cobranca de juros$/i, 'Juros do cheque especial'], [/^deb juros de mora$/i, 'Juros de mora do cheque especial'], [/^debito de iof$/i, 'IOF do cheque especial'], [/^mensalidade cesta servico$/i, 'Cesta de serviços'],
+]
+export function descricaoCaixa(d: string): string {
+  const t = d.replace(/\s+\d{11}\b/, '').replace(/\s+/g, ' ').trim(), a = TIPOS_CAIXA.find(([re]) => re.test(t))
+  return a ? (a[1] + t.replace(a[0], '')).trim() : t
+}
+/** "Extrato por Período" salvo do app da Caixa no celular. Não traz a conta nem o período: vale o mês do lançamento mais antigo. */
+function lerCaixa(ls: string[]): Arquivo {
+  const linhas: Linha[] = [], saldoDo = new Map<string, number>()
+  let dia = '', anterior: number | null = null, aberta: Linha | null = null, solta = ''
+  for (const l of ls) {
+    const d = l.match(/^(\d{2}) de (\p{L}+) de (\d{4}),/u), so = l.match(/^[-−]?R\$ ?[\d.]+,\d{2}$/), v = so ? [l, solta, l] : l.match(/^(.+?) ([-−]?R\$ ?[\d.]+,\d{2})$/)
+    if (so && aberta && solta) aberta.descricao = aberta.descricao.slice(0, -solta.length - 1) // o valor veio em linha própria: o texto de cima já era deste lançamento
+    if (d) { dia = iso(d[3], MES_LONGO.indexOf(d[2].toLowerCase()) + 1, d[1]); aberta = null }
+    else if (v && /^saldo anterior$/i.test(v[1])) { anterior = centavosBR(v[2]); aberta = null }
+    else if (v && /^saldo do dia$/i.test(v[1])) { saldoDo.set(dia, centavosBR(v[2])); aberta = null }
+    else if (v?.[1] && dia) { aberta = { data: dia, descricao: v[1], centavos: centavosBR(v[2]), chave: '' }; linhas.push(aberta) }
+    else if (aberta && !/^(compartilhar|voltar)$/i.test(l)) { // o nome quebra em várias linhas, com a data curta no meio dele
+      const t = l.replace(/ ?\b\d{2}[A-Z]{3}$/, ''); if (t) aberta.descricao += ' ' + t
+      solta = t; continue
+    } else { solta = l; continue }
+    solta = ''
+  }
+  if (anterior === null || !linhas.length) throw new ErroLeitura('Reconheci o extrato da Caixa, mas não achei o saldo anterior e os lançamentos.')
+  const vezes = new Map<string, number>()
+  linhas.forEach(l => { l.descricao = descricaoCaixa(l.descricao); const k = `caixa|${l.data}|${l.centavos}|${l.descricao}`, n = (vezes.get(k) ?? 0) + 1; vezes.set(k, n); l.chave = `${k}|${n}` })
+  const datas = [...linhas.map(l => l.data), ...saldoDo.keys()].sort(), inicio = datas[0].slice(0, 8) + '01', ultimo = datas[datas.length - 1]
+  const fimDoMes = datas[0].slice(0, 8) + p2(ultimoDia(+datas[0].slice(0, 4), +datas[0].slice(5, 7))), ontem = vespera(hoje())
+  const fim = [ultimo, fimDoMes < ontem ? fimDoMes : ontem].sort()[1], final = saldoDo.get(ultimo) ?? anterior + somar(linhas)
+  return { formato: 'pdf', tipoConta: 'conta', moeda: 'BRL', referencia: `extrato:${inicio}:${fim}`, inicio, fim, linhas, marcas: ['caixa:app'], diferenca: anterior + somar(linhas) - final,
+    saldos: [{ data: vespera(inicio), centavos: anterior, inicial: true }, { data: fim, centavos: final }] }
+}
+
 export function lerFatura(textos: string[]): Arquivo {
   const ls = textos.map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean)
   const tudo = ls.join('\n')
+  if (/^Extrato por Per[ií]odo$/im.test(tudo) && /^Saldo do dia /m.test(tudo)) return lerCaixa(ls)
   if (/redotpay\.com/i.test(tudo) && /^Date Description Merchant/m.test(tudo)) return lerRedotPay(ls, tudo)
   if (/mercado ?pago/i.test(tudo) && /^EXTRATO DE CONTA/im.test(tudo)) return lerExtratoMP(ls, tudo)
   if (/mercado ?pago/i.test(tudo) && /Movimentações|Detalhes de consumo/i.test(tudo) && /Vencimento|Vence em/i.test(tudo) && !/EMISSÃO E ENVIO/.test(tudo)) return lerFaturaMP(ls, tudo)
@@ -375,7 +414,7 @@ export function lerFatura(textos: string[]): Arquivo {
   const venc = dataLonga(/Data de vencimento: (\d{2}) ([A-Z]{3}) (\d{4})/)
   const fecha = dataLonga(/EMISSÃO E ENVIO (\d{2}) ([A-Z]{3}) (\d{4})/)
   const per = tudo.match(/Período vigente: (\d{2}) ([A-Z]{3}) a (\d{2}) ([A-Z]{3})/)
-  if (!venc || !fecha || !per) throw new ErroLeitura('Não reconheci este PDF. Aceito as faturas do Nubank e do Mercado Pago e os extratos da conta Mercado Pago e do RedotPay; para outra conta, use o OFX ou o CSV.')
+  if (!venc || !fecha || !per) throw new ErroLeitura('Não reconheci este PDF. Aceito as faturas do Nubank e do Mercado Pago e os extratos da conta Mercado Pago, da Caixa (salvo pelo celular) e do RedotPay; para outra conta, use o OFX ou o CSV.')
   const [aF, mF] = [+fecha.slice(0, 4), +fecha.slice(5, 7)]
   const comAno = (d: string, mes: string) => { const m = MESES.indexOf(mes) + 1; return iso(m > mF ? aF - 1 : aF, m, d) }
   const quadro = tudo.slice(tudo.indexOf('RESUMO DA FATURA ATUAL'))

@@ -13,9 +13,15 @@ export interface Lancamento {
   id: string; conta_id: string; data: string; descricao: string; valor: number
   natureza: Natureza; categoria_id: string | null; chave: string | null; par_id: string | null; nota: string | null
   viagem_id: string | null; aguarda: string | null
+  importacao_id?: string | null
 }
 /** Saldo de uma conta num dia: parte do último saldo informado e soma os lançamentos depois dele. */
 export interface Posicao { conta_id: string; base_data: string | null; base_valor: number | null; fonte: 'extrato' | 'manual' | 'banco' | null; saldo: number | null }
+/** O que se espera que entre ou saia. Não é lançamento e não conta em total nenhum. */
+export interface Previsto {
+  id: string; conta_id: string; para_conta_id: string | null; descricao: string; valor: number; tipo: 'fixo' | 'estimativa'
+  inicio: string; mensal: boolean; vezes: number | null; fim: string | null; pulados: string[]; padrao: string | null; situacao: 'ativo' | 'recusado'
+}
 /** Entre dois saldos informados, o que os lançamentos não explicam. */
 export interface Conferencia { conta_id: string; de: string; ate: string; diferenca: number }
 /** Linha lida de um arquivo, antes de receber categoria. Valor em centavos: negativo sai, positivo entra. */

@@ -10,10 +10,11 @@ import { Entrar } from './Entrar'
 import { Importar } from './Importar'
 import { Editar, Lancar } from './Lancar'
 import { Mes } from './Mes'
+import { Previsao } from './Previsao'
 import { Icone, Opcoes } from './ui'
 import { Viagem } from './Viagem'
 
-type Aba = 'mes' | 'ano' | 'arquivo' | 'ajustes'
+type Aba = 'mes' | 'ano' | 'previsao' | 'arquivo' | 'ajustes'
 const PRIMEIRO_ANO = 2026
 const LADOS: [Lado, string][] = [['pessoal', 'Pessoal'], ['empresa', 'Empresa'], ['tudo', 'Tudo']]
 interface DoAno { ls: Lancamento[]; inicio: Posicao[]; fim: Posicao[] }
@@ -60,18 +61,20 @@ export function Dentro({ fonte = banco }: { fonte?: Fonte }) {
   return (
     <>
       <header className="topo">
-        {aba === 'ajustes' ? <h1>Ajustes</h1> : <>
+        {aba === 'ajustes' || aba === 'previsao' ? <h1>{aba === 'ajustes' ? 'Ajustes' : 'Previsão'}</h1> : <>
           <button className="icone" aria-label={aba === 'mes' ? 'Mês anterior' : 'Ano anterior'} disabled={ano === PRIMEIRO_ANO && (aba !== 'mes' || mes === 1)} onClick={() => andar(-1)}><Icone n="ant" /></button>
           <h1>{aba === 'mes' ? `${MESES[mes - 1]} de ${ano}` : ano}</h1>
           <button className="icone" aria-label={aba === 'mes' ? 'Próximo mês' : 'Próximo ano'} onClick={() => andar(1)}><Icone n="prox" /></button></>}
+        {aba !== 'ajustes' && <button className="icone so-cel" aria-label="Ajustes" onClick={() => { setAba('ajustes'); scrollTo(0, 0) }}><Icone n="ajustes" /></button>}
       </header>
-      <main className={aba === 'mes' || aba === 'ano' ? 'larga' : ''}>
+      <main className={aba === 'mes' || aba === 'ano' || aba === 'previsao' ? 'larga' : ''}>
         {erro && <p className="erro" role="alert">{erro} <button className="texto" onClick={() => void recarregar()}>Tentar de novo</button> <button className="texto" onClick={() => void sair()}>Sair</button></p>}
-        {pronto && (aba === 'mes' || aba === 'ano') && <div className="filtros">
+        {pronto && (aba === 'mes' || aba === 'ano' || aba === 'previsao') && <div className="filtros">
           {base.contas.some(c => c.titular === 'empresa') && <Opcoes rotulo="De quem" valor={lado} mudar={setLado} itens={LADOS} />}
-          {moedas.length > 1 && <Opcoes rotulo="Moeda" valor={atual} mudar={setMoeda} itens={moedas.map(m => [m, NOME_MOEDA[m]])} />}</div>}
+          {moedas.length > 1 && aba !== 'previsao' && <Opcoes rotulo="Moeda" valor={atual} mudar={setMoeda} itens={moedas.map(m => [m, NOME_MOEDA[m]])} />}</div>}
         {!pronto && !erro && <p className="vazio" role="status">Carregando…</p>}
-        {pronto && aba === 'mes' && <Mes key={`${ano}-${mes}-${atual}-${lado}`} {...vista} base={base} mes={mes} editar={setEdita} aoMudar={recarregar} />}
+        {pronto && aba === 'mes' && <Mes key={`${ano}-${mes}-${atual}-${lado}`} {...vista} base={base} mes={mes} editar={setEdita} aoMudar={recarregar} verPrevisao={() => { setAba('previsao'); scrollTo(0, 0) }} />}
+        {pronto && aba === 'previsao' && <Previsao key={lado} {...{ base, lado, ano, doAno }} aoMudar={recarregar} />}
         {pronto && aba === 'ano' && <Ano key={`${ano}-${atual}-${lado}`} {...vista} base={base} inicio={doAno.inicio} fim={doAno.fim} aoMudar={recarregar} abrir={m => { setMes(m); setAba('mes'); scrollTo(0, 0) }} />}
         {pronto && aba === 'arquivo' && <Importar base={base} ano={ano} aoMudar={recarregar} />}
         {pronto && aba === 'ajustes' && <Ajustes base={base} moeda={todasMoedas.includes(moeda) ? moeda : 'BRL'} mudarMoeda={setMoeda} moedas={todasMoedas} aoMudar={recarregar} />}
@@ -79,7 +82,8 @@ export function Dentro({ fonte = banco }: { fonte?: Fonte }) {
       <nav aria-label="Principal">
         {botao('mes', 'mes', 'Mês')}{botao('ano', 'ano', 'Ano')}
         <button className="mais" aria-label="Novo lançamento" disabled={!pronto} onClick={() => setNovo(true)}><Icone n="mais" /></button>
-        {botao('arquivo', 'arquivo', 'Extratos')}{botao('ajustes', 'ajustes', 'Ajustes')}
+        {botao('previsao', 'previsao', 'Previsão')}{botao('arquivo', 'arquivo', 'Extratos')}
+        <button className="so-pc" aria-current={aba === 'ajustes' ? 'page' : undefined} onClick={() => { setAba('ajustes'); scrollTo(0, 0) }}><Icone n="ajustes" />Ajustes</button>
       </nav>
       {novo && base && <Lancar base={base} aoFechar={() => setNovo(false)} aoSalvar={(m, d, t) => { setMoeda(m); if (lado !== 'tudo') setLado(t); setMes(+d.slice(5, 7)); if (+d.slice(0, 4) >= PRIMEIRO_ANO) setAno(+d.slice(0, 4)); setAba('mes'); depois() }} />}
       {viagem && base && <Viagem key={`${viagem.id}-${vez}`} v={viagem} base={base} aoFechar={() => setViagem(null)} editar={setEdita} />}

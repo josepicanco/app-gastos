@@ -4,6 +4,7 @@ import { dinheiro, hoje, MESES } from './lib/dinheiro'
 import type { Lancamento, Moeda, Posicao } from './lib/tipos'
 import { Colunas, Legenda, Leitura, Mini, Tabela } from './Graficos'
 import { CartaoViagem, Entradas, Falta, Placar, PorConta, type Vista } from './partes'
+import { Meta } from './Previsao'
 import { Caminho, Tenho } from './Saldos'
 
 const SEM = 'sem'
@@ -26,6 +27,7 @@ export function Ano({ todos, ls, base, moeda, ano, lado, abrir, abrirViagem, ini
           <Falta {...{ base, moeda, ano, lado }} />
         </section>
         {String(ano) === hoje().slice(0, 4) && <Tenho {...{ base, lado, aoMudar }} />}
+        {moeda === 'BRL' && <Meta {...{ base, ls, inicio, fim, lado, ano }} />}
         {moeda === 'BRL' && <Caminho {...{ todos, doLado: ls, base, inicio, fim, lado, ano }} />}
       </div>
       <div className="g8 pilha">

@@ -99,7 +99,7 @@ export function Importar({ base, ano, aoMudar }: { base: Base; ano: number; aoMu
     <>
       <section className="cartao">
         <h2>Trazer extratos</h2>
-        <p>Conta: OFX, CSV ou o PDF do Mercado Pago. Cartão: fatura em PDF do Nubank ou do Mercado Pago, ou o extrato do RedotPay já aberto com o seu código; de outro banco, OFX ou CSV. Pode mandar o mesmo arquivo de novo, nada entra em dobro.</p>
+        <p>Conta: OFX, CSV, o PDF do Mercado Pago ou o da Caixa salvo pelo celular. Cartão: fatura em PDF do Nubank ou do Mercado Pago, ou o extrato do RedotPay já aberto com o seu código; de outro banco, OFX ou CSV. Pode mandar o mesmo arquivo de novo, nada entra em dobro.</p>
         <label className="principal soltar">{ocupado ? 'Lendo…' : 'Escolher arquivos'}
           <input type="file" multiple accept=".ofx,.csv,.pdf" disabled={ocupado} onChange={e => { const f = [...e.target.files ?? []]; e.target.value = ''; if (f.length) void receber(f) }} />
         </label>

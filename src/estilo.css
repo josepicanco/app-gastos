@@ -64,6 +64,11 @@ main > .opcoes [aria-pressed=true] { background: light-dark(#fff, #2f3a34) }
 .mes { cursor: pointer; outline: none } .mes.futuro { cursor: default; opacity: .4 } .mes .alvo { fill: transparent } .mes.sim .alvo { fill: var(--campo) } .mes:focus-visible .alvo { stroke: var(--acao); stroke-width: 2 } .mes.parcial path, .mes.parcial rect:not(.alvo) { fill: color-mix(in srgb, var(--c) 50%, var(--papel)) } .mes.sim .rot { fill: var(--tinta); font-weight: 650 }
 .ref line { stroke: var(--fraca); stroke-width: 1.5; stroke-dasharray: 6 4 } .mira { stroke: var(--fraca); opacity: .6 }
 .linha { fill: none; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round } .linha-atual { stroke: var(--c-saiu) } .linha-antes { stroke: var(--fraca); opacity: .7; stroke-width: 2 } .bola { fill: var(--c-saiu); stroke: var(--papel); stroke-width: 2 } .bola-antes { fill: var(--fraca) }
+
+.linha-saldo { stroke: var(--c-entrou) } .linha-falta { stroke: var(--alerta) } .area-falta { fill: var(--alerta); opacity: .14 } .bola-saldo { fill: var(--c-entrou) } .bola-falta { fill: var(--alerta) } .centro { text-align: center }
+.alarme { border-left: 4px solid var(--alerta) } .alarme button { justify-self: start } .acoes { display: flex; flex-wrap: wrap; gap: 8px }
+.vem li > button, .vem li > div { width: calc(100% + 16px); margin: 0 -8px; padding: 8px; border: 0; background: none; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; text-align: left; min-height: 48px; align-items: center } .vem .num { text-align: right } .vem .num small { display: block; font-weight: 400 }
+.sugestoes li { display: grid; gap: 6px; padding: 10px 0; border-bottom: 1px solid var(--linha) } .sugestoes .linha-sug { display: flex; justify-content: space-between; gap: 12px } .sugestoes small { display: block }
 .leitura { background: var(--campo); border-radius: 12px; padding: 12px; display: grid; gap: 8px } .leitura h3::first-letter, .cap::first-letter { text-transform: uppercase } .leitura h3 { color: var(--tinta); font-size: .95rem }
 .leitura dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 8px 10px } .leitura dt { display: flex; align-items: center; gap: 6px } .leitura dd { font-size: 1.05rem } .leitura button { justify-self: start } .grafico .leitura { margin-top: 8px }
 .cap { display: inline-block } .forte { font-size: 1rem; color: var(--tinta) }
@@ -109,6 +114,7 @@ main > .opcoes [aria-pressed=true] { background: light-dark(#fff, #2f3a34) }
 .entrar { max-width: 400px; padding: 18vh 24px 40px } .entrar h1 { font-size: 2.2rem; letter-spacing: -.02em }
 @media (prefers-reduced-motion: no-preference) { .barra i { transition: width .25s } .folha[open] { animation: sobe .18s ease-out } @keyframes sobe { from { transform: translateY(24px); opacity: .5 } } }
 
+.so-pc { display: none !important }
 /* telas: no celular tudo em uma coluna; no computador, menu ao lado e cartões lado a lado */
 .pilha, .grade-ano, .grade-mes { display: grid; gap: 14px; align-content: start } .pilha > *, .grade-ano > *, .grade-mes > * { min-width: 0 }
 @media (max-width: 999px) { .grade-ano > .g4 { display: contents } .grade-ano .por-fim { order: 1 } }
@@ -121,6 +127,7 @@ main > .opcoes [aria-pressed=true] { background: light-dark(#fff, #2f3a34) }
   nav button { grid-template-columns: 24px 1fr; justify-items: start; align-items: center; gap: 12px; min-height: 46px; padding: 0 12px; border-radius: 12px; font-size: 1rem } nav [aria-current] { background: var(--campo) }
   nav button.mais { order: -1; margin: 0 0 12px; border-radius: 12px; place-content: center start } nav button.mais::after { content: 'Novo lançamento'; font-weight: 650; white-space: nowrap; font-size: .95rem }
   .topo, main.larga { max-width: 1280px } .topo { padding-left: 14px } main { padding-bottom: 48px } .topo h1 { flex: none; min-width: 190px } .topo { justify-content: flex-start }
+  nav .so-pc { display: grid !important } .so-cel { display: none !important }
   .grade-ano { grid-template-columns: repeat(12, minmax(0, 1fr)); align-items: start } .g4 { grid-column: span 4 } .g6 { grid-column: span 6 } .g8 { grid-column: span 8 } .g12 { grid-column: 1/-1 }
   .grade-mes { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); align-items: start }
   .total > strong { font-size: 2.1rem }

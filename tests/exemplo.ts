@@ -30,6 +30,7 @@ export function exemplo(ano: number, hoje: string) {
     fatura = Math.round(fatura * 100) / 100; faturaE = Math.round(faturaE * 100) / 100
     if (m === 12 && a === ano) { add('ps', d(21), 'Dinheiro adicionado à conta', 420000, 'transferencia'); add('ps', d(22), 'Parrilla Exemplo', -61500, 'gasto', 're'); add('ps', d(23), 'Museo Exemplo', -14000, 'gasto', 'la') }
   }
+  for (const [a, m, v, j] of [[ano, 9, 1500, 0], [ano, 10, 0, 84.2], [ano, 11, 900, 0], [ano, 12, 700, 51.7]]) { const d = (x: number) => `${a}-${p2(m)}-${p2(x)}`; if (j) add('bv', d(1), 'Juros do cheque especial', -j, 'gasto', 'im'); if (v) add('bv', d(3), 'Pix para Loja Exemplo', -v, 'gasto', 'co') }
   ls.sort((x, y) => x.data < y.data ? 1 : -1)
   const inicial: Record<string, number> = { ba: 6200, bv: 900, be: 21000, ca: -2400, ce: -900, ps: 0 }
   const fimMes = `${ano}-12-26`, base0 = `${ano - 1}-12-01`
@@ -38,7 +39,12 @@ export function exemplo(ano: number, hoje: string) {
   const base: Base = {
     contas, limites: [{ categoria_id: 'me', moeda: 'BRL', valor: 1800 }], regras: [], viagens: [],
     categorias: [...CATS.map(([id, nome], ordem) => ({ id, nome, ordem })), { id: 'ca1', nome: 'Casa', ordem: 20 }, { id: 'ed', nome: 'Educação', ordem: 21 }, { id: 'im', nome: 'Impostos', ordem: 22 }],
-    importacoes: contas.filter(c => c.tipo !== 'dinheiro').map(c => ({ id: 'i' + c.id, conta_id: c.id, referencia: 'x', formato: 'ofx', inicio: `${ano - 1}-12-01`, fim: c.tipo === 'cartao' ? `${ano}-12-18` : fimMes, novos: 1 })),
+    importacoes: contas.filter(c => c.tipo !== 'dinheiro').map(c => ({ id: 'i' + c.id, conta_id: c.id, referencia: c.tipo === 'cartao' ? `fatura:${ano + 1}-01-05` : 'x', formato: 'ofx', inicio: `${ano - 1}-12-01`, fim: c.tipo === 'cartao' ? `${ano}-12-18` : fimMes, novos: 1 })),
+    recentes: ls.filter(l => l.data >= `${ano}-08-01` && l.data <= hoje),
+    previstos: [
+      { id: 'p1', conta_id: 'ba', para_conta_id: null, descricao: 'Empréstimo Exemplo', valor: -900, tipo: 'fixo', inicio: `${ano + 1}-01-11`, mensal: true, vezes: 8, fim: null, pulados: [], padrao: null, situacao: 'ativo' },
+      { id: 'p2', conta_id: 'be', para_conta_id: null, descricao: 'Pix de Cliente Exemplo', valor: 12000, tipo: 'fixo', inicio: `${ano + 1}-01-05`, mensal: true, vezes: null, fim: null, pulados: [], padrao: 'pix de cliente exemplo', situacao: 'ativo' },
+    ],
     posicao: posicao(hoje), conferencia: contas.filter(c => c.id in inicial).map(c => ({ conta_id: c.id, de: `${ano - 1}-12-31`, ate: fimMes, diferenca: 0 })),
   }
   const fonte: Fonte = { base: async () => base, ano: async () => ({ ls, inicio: posicao(`${ano - 1}-12-31`), fim: posicao(hoje) }) }

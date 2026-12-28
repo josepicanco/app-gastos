@@ -1,7 +1,8 @@
 import { createClient } from '@supabase/supabase-js'
-import type { Arquivo, Categoria, Conferencia, Conta, Importacao, Lancamento, Limite, Natureza, Posicao, Regra, Viagem } from './tipos'
+import type { Arquivo, Categoria, Conferencia, Conta, Importacao, Lancamento, Limite, Natureza, Posicao, Previsto, Regra, Viagem } from './tipos'
 import type { Classificada } from './classificar'
 import { hoje } from './dinheiro'
+import { maisMeses } from './previsao'
 import { comEspera, ErroApp, traduzir } from './rede'
 
 export const supa = createClient(import.meta.env.VITE_GASTOS_URL, import.meta.env.VITE_GASTOS_CHAVE, {
@@ -13,12 +14,12 @@ async function ok<T>(p: Resp<T>): Promise<T> {
   if (error) throw new ErroApp(traduzir(error))
   return data as T
 }
-export interface Base { contas: Conta[]; categorias: Categoria[]; limites: Limite[]; regras: Regra[]; importacoes: Importacao[]; viagens: Viagem[]; posicao: Posicao[]; conferencia: Conferencia[] }
+export interface Base { contas: Conta[]; categorias: Categoria[]; limites: Limite[]; regras: Regra[]; importacoes: Importacao[]; viagens: Viagem[]; posicao: Posicao[]; conferencia: Conferencia[]; previstos: Previsto[]; recentes: Lancamento[] }
 const num = (v: number | null) => v === null ? null : Number(v)
 /** Quanto havia em cada conta no fim de um dia; em cartão, quanto se devia. */
 export const carregarPosicao = async (ate: string) => (await ok<Posicao[]>(supa.rpc('gastos_posicao', { p_ate: ate }))).map(p => ({ ...p, base_valor: num(p.base_valor), saldo: num(p.saldo) }))
 export async function carregarBase(): Promise<Base> {
-  const [contas, categorias, limites, regras, importacoes, viagens, posicao, conferencia] = await Promise.all([
+  const [contas, categorias, limites, regras, importacoes, viagens, posicao, conferencia, previstos, recentes] = await Promise.all([
     ok<Conta[]>(supa.from('gastos_contas').select('id,nome,tipo,moeda,titular,marcas,paga_por').order('criado_em').order('nome')),
     ok<Categoria[]>(supa.from('gastos_categorias').select('id,nome,ordem').order('ordem').order('nome')),
     ok<Limite[]>(supa.from('gastos_limites').select('categoria_id,moeda,valor')),
@@ -27,20 +28,23 @@ export async function carregarBase(): Promise<Base> {
     ok<Viagem[]>(supa.from('gastos_viagens').select('id,nome,inicio,fim,cotacoes,nota').order('inicio')),
     carregarPosicao(hoje()),
     ok<Conferencia[]>(supa.rpc('gastos_conferencia')),
+    ok<Previsto[]>(supa.from('gastos_previstos').select('id,conta_id,para_conta_id,descricao,valor,tipo,inicio,mensal,vezes,fim,pulados,padrao,situacao').order('inicio').order('id')),
+    carregarDe(maisMeses(hoje().slice(0, 8) + '01', -4), hoje()),
   ])
   if (!contas.length) throw new ErroApp('Este login não tem acesso ao app de gastos.')
   const peso = (c: Conta) => (c.titular === 'empresa' ? 100 : 0) + ['BRL', 'ARS', 'USD', 'UYU'].indexOf(c.moeda) * 10 + ['dinheiro', 'cartao', 'conta'].indexOf(c.tipo) // real antes de peso
   contas.sort((a, b) => peso(a) - peso(b))
-  return { contas, categorias, limites, regras, importacoes, viagens, posicao, conferencia: conferencia.map(c => ({ ...c, diferenca: Number(c.diferenca) })) }
+  return { contas, categorias, limites, regras, importacoes, viagens, posicao, conferencia: conferencia.map(c => ({ ...c, diferenca: Number(c.diferenca) })), previstos: previstos.map(p => ({ ...p, valor: Number(p.valor) })), recentes }
 }
-const CAMPOS = 'id,conta_id,data,descricao,valor,natureza,categoria_id,chave,par_id,nota,viagem_id,aguarda'
+const CAMPOS = 'id,importacao_id,conta_id,data,descricao,valor,natureza,categoria_id,chave,par_id,nota,viagem_id,aguarda'
 export const carregarViagem = async (id: string) => (await ok<Lancamento[]>(supa.from('gastos_lancamentos').select(CAMPOS).eq('viagem_id', id).order('data', { ascending: false }).order('id'))).map(l => ({ ...l, valor: Number(l.valor) }))
 /** O ano inteiro e o dezembro anterior, para janeiro ter com o que comparar. */
-export async function carregarAno(ano: number): Promise<Lancamento[]> {
+export const carregarAno = (ano: number) => carregarDe(`${ano - 1}-12-01`, `${ano}-12-31`)
+async function carregarDe(inicio: string, fim: string): Promise<Lancamento[]> {
   const tudo: Lancamento[] = []
   for (let de = 0; ; de += 1000) { // a API devolve no máximo 1000 por vez
     const parte = await ok<Lancamento[]>(supa.from('gastos_lancamentos').select(CAMPOS)
-      .gte('data', `${ano - 1}-12-01`).lte('data', `${ano}-12-31`).order('data', { ascending: false }).order('id').range(de, de + 999))
+      .gte('data', inicio).lte('data', fim).order('data', { ascending: false }).order('id').range(de, de + 999))
     tudo.push(...parte.map(l => ({ ...l, valor: Number(l.valor) })))
     if (parte.length < 1000) return tudo
   }
@@ -61,6 +65,8 @@ export async function importar(conta: string, a: Arquivo, itens: Classificada[],
 }
 export const informarSaldo = (conta_id: string, data: string, valor: number) =>
   ok(supa.from('gastos_saldos').upsert({ conta_id, data, valor, fonte: 'manual', importacao_id: null }, { onConflict: 'user_id,conta_id,data' }))
+export const salvarPrevisto = (p: Partial<Previsto>, id?: string) => id ? ok(supa.from('gastos_previstos').update(p).eq('id', id)) : ok(supa.from('gastos_previstos').insert(p))
+export const salvarPrevistos = (p: Partial<Previsto>[]) => ok(supa.from('gastos_previstos').insert(p))
 export const salvarManual = (l: { conta_id: string; data: string; descricao: string; valor: number; natureza: Natureza; categoria_id: string | null }) =>
   ok(supa.from('gastos_lancamentos').insert(l))
 export const mudarManual = (id: string, l: Partial<Lancamento>) => ok(supa.from('gastos_lancamentos').update(l).eq('id', id))

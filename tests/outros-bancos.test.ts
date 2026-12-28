@@ -78,3 +78,12 @@ it('extrato do RedotPay: compra na moeda da loja, recarga em dólar digital é t
   expect(a.linhas.map(l => [l.data, l.descricao, l.centavos, l.natureza])).toEqual([['2026-02-10', 'Loja Exemplo', -150000, 'gasto'], ['2026-02-10', 'Padaria', -20000, 'gasto']])
   expect(a.mais!.map(x => [x.tipoConta, x.moeda, x.linhas.map(l => [l.descricao, l.centavos, l.natureza])])).toEqual([['conta', 'USD', [['Retirada', -2012, 'transferencia'], ['Recarga', 10045, 'transferencia']]]])
 })
+
+it('extrato da Caixa salvo pelo celular: nome quebrado em linhas, valor em linha própria e saldo do dia', () => {
+  const pdf = (saldo: string) => ['Extrato por Período', '02 de fevereiro de 2026, segunda', 'Juros cheque especial -R$ 10,00', 'Pix enviado FULANO', 'DE TAL 02FEV', '-R$ 40,00', `Saldo do dia R$ ${saldo}`, '05 de janeiro de 2026, segunda', 'Pix recebido EMPRESA R$ 100,00', 'Saldo do dia R$ 120,00', 'Saldo anterior R$ 20,00', 'Compartilhar']
+  const a = lerFatura(pdf('70,00'))
+  expect([a.tipoConta, a.diferenca, a.inicio, a.fim, a.marcas]).toEqual(['conta', 0, '2026-01-01', '2026-02-02', ['caixa:app']])
+  expect(a.linhas.map(l => [l.data, l.centavos])).toEqual([['2026-02-02', -1000], ['2026-02-02', -4000], ['2026-01-05', 10000]])
+  expect(a.saldos).toEqual([{ data: '2025-12-31', centavos: 2000, inicial: true }, { data: '2026-02-02', centavos: 7000 }])
+  expect(lerFatura(pdf('71,00')).diferenca).toBe(-100)
+})
