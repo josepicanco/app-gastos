@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import type { Lado } from './lib/analise'
-import { carregarAno, carregarBase, carregarPosicao, sair, supa, type Base } from './lib/api'
+import { carregarAno, carregarBase, carregarGastos, carregarPosicao, carregarViagem, sair, supa, type Base } from './lib/api'
 import { hoje, MESES, NOME_MOEDA, p2 } from './lib/dinheiro'
 import type { Lancamento, Moeda, Posicao, Viagem as V } from './lib/tipos'
 import { Ajustes } from './Ajustes'
 import { Ano } from './Ano'
 import { Entrar } from './Entrar'
+import { Categoria, Gastos } from './Gastos'
 import { Importar } from './Importar'
 import { Editar, Lancar } from './Lancar'
 import { Mes } from './Mes'
@@ -14,13 +15,14 @@ import { Previsao } from './Previsao'
 import { Icone, Opcoes } from './ui'
 import { Viagem } from './Viagem'
 
-type Aba = 'mes' | 'ano' | 'previsao' | 'arquivo' | 'ajustes'
+type Aba = 'mes' | 'gastos' | 'ano' | 'previsao' | 'arquivo' | 'ajustes'
 const PRIMEIRO_ANO = 2026
 const LADOS: [Lado, string][] = [['pessoal', 'Pessoal'], ['empresa', 'Empresa'], ['tudo', 'Tudo']]
 interface DoAno { ls: Lancamento[]; inicio: Posicao[]; fim: Posicao[] }
-export interface Fonte { base: () => Promise<Base>; ano: (ano: number) => Promise<DoAno> }
+export interface Fonte { base: () => Promise<Base>; ano: (ano: number) => Promise<DoAno>; gastos: () => Promise<Lancamento[]>; viagem: (id: string) => Promise<Lancamento[]> }
 const banco: Fonte = {
   base: carregarBase,
+  gastos: carregarGastos, viagem: carregarViagem,
   ano: async ano => { const [ls, inicio, fim] = await Promise.all([carregarAno(ano), carregarPosicao(`${ano - 1}-12-31`), carregarPosicao(ano < +hoje().slice(0, 4) ? `${ano}-12-31` : hoje())]); return { ls, inicio, fim } },
 }
 
@@ -30,6 +32,7 @@ export function Dentro({ fonte = banco }: { fonte?: Fonte }) {
   const [moeda, setMoeda] = useState<Moeda>(() => (localStorage.getItem('moeda') as Moeda) || 'BRL')
   const [lado, setLado] = useState<Lado>(() => (localStorage.getItem('lado') as Lado) || 'pessoal'), [viagem, setViagem] = useState<V | null>(null), [vez, setVez] = useState(0)
   const [base, setBase] = useState<Base | null>(null), [doAno, setDoAno] = useState<DoAno | null>(null), [erro, setErro] = useState('')
+  const [gastos, setGastos] = useState<Lancamento[] | null>(null), [erroGastos, setErroGastos] = useState(''), [categoria, setCategoria] = useState<string | null>(null)
   const [novo, setNovo] = useState(false), [edita, setEdita] = useState<Lancamento | null>(null)
 
   const recarregar = useCallback(async () => {
@@ -38,6 +41,11 @@ export function Dentro({ fonte = banco }: { fonte?: Fonte }) {
   useEffect(() => { let vivo = true; setDoAno(null)
     Promise.all([fonte.base(), fonte.ano(ano)]).then(([b, l]) => { if (vivo) { setBase(b); setDoAno(l); setErro('') } }, e => { if (vivo) setErro((e as Error).message) })
     return () => { vivo = false } }, [ano, fonte])
+  // a lista inteira só é buscada quando se vai olhar, e de novo a cada vez que se abre ou muda um lançamento
+  const querGastos = aba === 'gastos' || categoria !== null
+  useEffect(() => { if (!querGastos) return; let vivo = true
+    fonte.gastos().then(l => { if (vivo) { setGastos(l); setErroGastos('') } }, e => { if (vivo) setErroGastos((e as Error).message) })
+    return () => { vivo = false } }, [querGastos, fonte, vez])
   useEffect(() => { localStorage.setItem('moeda', moeda); localStorage.setItem('lado', lado) }, [moeda, lado])
 
   const noLado = useMemo(() => base?.contas.filter(c => lado === 'tudo' || c.titular === lado) ?? [], [base, lado])
@@ -49,7 +57,7 @@ export function Dentro({ fonte = banco }: { fonte?: Fonte }) {
     const todos = aba === 'ano' ? doAnoTodo : doAnoTodo.filter(l => l.data.startsWith(`${ano}-${p2(mes)}`))
     return { todos, ls: meu(todos), ano12: meu(doAnoTodo), antes: ano > PRIMEIRO_ANO ? meu(daMoeda.filter(l => l.data < `${ano}-01-01`)) : [] }
   }, [daMoeda, noLado, aba, ano, mes])
-  const vista = { ...separado, moeda: atual, ano, lado, abrirViagem: setViagem }
+  const vista = { ...separado, moeda: atual, ano, lado, abrirViagem: setViagem, abrirCategoria: setCategoria }
   const andar = (d: number) => {
     if (aba !== 'mes') { if (ano + d >= PRIMEIRO_ANO) setAno(ano + d); return }
     const t = ano * 12 + mes - 1 + d
@@ -61,7 +69,7 @@ export function Dentro({ fonte = banco }: { fonte?: Fonte }) {
   return (
     <>
       <header className="topo">
-        {aba === 'ajustes' || aba === 'previsao' ? <h1>{aba === 'ajustes' ? 'Ajustes' : 'Previsão'}</h1> : <>
+        {aba === 'ajustes' || aba === 'previsao' || aba === 'gastos' ? <h1>{{ ajustes: 'Ajustes', previsao: 'Previsão', gastos: 'Gastos' }[aba]}</h1> : <>
           <button className="icone" aria-label={aba === 'mes' ? 'Mês anterior' : 'Ano anterior'} disabled={ano === PRIMEIRO_ANO && (aba !== 'mes' || mes === 1)} onClick={() => andar(-1)}><Icone n="ant" /></button>
           <h1>{aba === 'mes' ? `${MESES[mes - 1]} de ${ano}` : ano}</h1>
           <button className="icone" aria-label={aba === 'mes' ? 'Próximo mês' : 'Próximo ano'} onClick={() => andar(1)}><Icone n="prox" /></button></>}
@@ -74,19 +82,21 @@ export function Dentro({ fonte = banco }: { fonte?: Fonte }) {
           {moedas.length > 1 && aba !== 'previsao' && <Opcoes rotulo="Moeda" valor={atual} mudar={setMoeda} itens={moedas.map(m => [m, NOME_MOEDA[m]])} />}</div>}
         {!pronto && !erro && <p className="vazio" role="status">Carregando…</p>}
         {pronto && aba === 'mes' && <Mes key={`${ano}-${mes}-${atual}-${lado}`} {...vista} base={base} mes={mes} editar={setEdita} aoMudar={recarregar} verPrevisao={() => { setAba('previsao'); scrollTo(0, 0) }} />}
+        {pronto && aba === 'gastos' && <Gastos ls={gastos} base={base} erro={erroGastos} tentar={() => setVez(vez + 1)} abrirCategoria={setCategoria} abrirViagem={setViagem} />}
         {pronto && aba === 'previsao' && <Previsao key={lado} {...{ base, lado, ano, doAno }} aoMudar={recarregar} />}
         {pronto && aba === 'ano' && <Ano key={`${ano}-${atual}-${lado}`} {...vista} base={base} inicio={doAno.inicio} fim={doAno.fim} aoMudar={recarregar} abrir={m => { setMes(m); setAba('mes'); scrollTo(0, 0) }} />}
         {pronto && aba === 'arquivo' && <Importar base={base} ano={ano} aoMudar={recarregar} />}
         {pronto && aba === 'ajustes' && <Ajustes base={base} moeda={todasMoedas.includes(moeda) ? moeda : 'BRL'} mudarMoeda={setMoeda} moedas={todasMoedas} aoMudar={recarregar} />}
       </main>
       <nav aria-label="Principal">
-        {botao('mes', 'mes', 'Mês')}{botao('ano', 'ano', 'Ano')}
+        {botao('mes', 'mes', 'Mês')}{botao('gastos', 'gastos', 'Gastos')}{botao('ano', 'ano', 'Ano')}
         <button className="mais" aria-label="Novo lançamento" disabled={!pronto} onClick={() => setNovo(true)}><Icone n="mais" /></button>
         {botao('previsao', 'previsao', 'Previsão')}{botao('arquivo', 'arquivo', 'Extratos')}
         <button className="so-pc" aria-current={aba === 'ajustes' ? 'page' : undefined} onClick={() => { setAba('ajustes'); scrollTo(0, 0) }}><Icone n="ajustes" />Ajustes</button>
       </nav>
       {novo && base && <Lancar base={base} aoFechar={() => setNovo(false)} aoSalvar={(m, d, t) => { setMoeda(m); if (lado !== 'tudo') setLado(t); setMes(+d.slice(5, 7)); if (+d.slice(0, 4) >= PRIMEIRO_ANO) setAno(+d.slice(0, 4)); setAba('mes'); depois() }} />}
-      {viagem && base && <Viagem key={`${viagem.id}-${vez}`} v={viagem} base={base} aoFechar={() => setViagem(null)} editar={setEdita} />}
+      {categoria && base && <Categoria key={categoria} id={categoria} gastos={gastos} base={base} erro={erroGastos} tentar={() => setVez(vez + 1)} aoFechar={() => setCategoria(null)} editar={setEdita} abrirViagem={setViagem} />}
+      {viagem && base && <Viagem key={`${viagem.id}-${vez}`} v={viagem} base={base} carregar={fonte.viagem} aoFechar={() => setViagem(null)} editar={setEdita} />}
       {edita && base && <Editar key={edita.id} l={edita} base={base} aoFechar={() => setEdita(null)} aoSalvar={depois} />}
     </>
   )

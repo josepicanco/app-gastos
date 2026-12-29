@@ -4,7 +4,7 @@ import { cobertura } from './lib/cobertura'
 import { dinheiro, hoje } from './lib/dinheiro'
 import type { Lancamento, Moeda, Viagem as V } from './lib/tipos'
 
-export interface Vista { todos: Lancamento[]; ls: Lancamento[]; ano12: Lancamento[]; antes: Lancamento[]; base: Base; moeda: Moeda; ano: number; lado: Lado; abrirViagem: (v: V) => void }
+export interface Vista { todos: Lancamento[]; ls: Lancamento[]; ano12: Lancamento[]; antes: Lancamento[]; base: Base; moeda: Moeda; ano: number; lado: Lado; abrirViagem: (v: V) => void; abrirCategoria: (id: string) => void }
 
 /** O que entrou menos o que saiu no período. Não é o saldo da conta: compra no cartão conta aqui antes de ser paga. */
 export function Placar({ titulo, ls, base, moeda, lado }: { titulo: string; ls: Lancamento[]; base: Base; moeda: Moeda; lado: Lado }) {

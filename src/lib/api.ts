@@ -42,13 +42,15 @@ export async function carregarBase(): Promise<Base> {
 }
 const CAMPOS = 'id,importacao_id,conta_id,data,descricao,valor,natureza,categoria_id,chave,par_id,nota,viagem_id,aguarda'
 export const carregarViagem = async (id: string) => (await ok<Lancamento[]>(supa.from('gastos_lancamentos').select(CAMPOS).eq('viagem_id', id).order('data', { ascending: false }).order('id'))).map(l => ({ ...l, valor: Number(l.valor) }))
+/** Todos os gastos, de qualquer data, para abrir uma categoria ou viagem inteira. */
+export const carregarGastos = () => carregarDe('2000-01-01', '2100-01-01', 'gasto')
 /** O ano inteiro e o dezembro anterior, para janeiro ter com o que comparar. */
 export const carregarAno = (ano: number) => carregarDe(`${ano - 1}-12-01`, `${ano}-12-31`)
-async function carregarDe(inicio: string, fim: string): Promise<Lancamento[]> {
+async function carregarDe(inicio: string, fim: string, natureza?: Natureza): Promise<Lancamento[]> {
   const tudo: Lancamento[] = []
   for (let de = 0; ; de += 1000) { // a API devolve no máximo 1000 por vez
-    const parte = await ok<Lancamento[]>(supa.from('gastos_lancamentos').select(CAMPOS)
-      .gte('data', inicio).lte('data', fim).order('data', { ascending: false }).order('id').range(de, de + 999))
+    const q = supa.from('gastos_lancamentos').select(CAMPOS).gte('data', inicio).lte('data', fim)
+    const parte = await ok<Lancamento[]>((natureza ? q.eq('natureza', natureza) : q).order('data', { ascending: false }).order('id').range(de, de + 999))
     tudo.push(...parte.map(l => ({ ...l, valor: Number(l.valor) })))
     if (parte.length < 1000) return tudo
   }

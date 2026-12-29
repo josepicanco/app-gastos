@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { comparar, de, estados as verEstados, media, mesDe, porMes, resumo, soma, type Estado } from './lib/analise'
+import { SEM } from './lib/assuntos'
 import { dinheiro, hoje, MESES } from './lib/dinheiro'
 import type { Lancamento, Moeda, Posicao } from './lib/tipos'
 import { Colunas, Legenda, Leitura, Mini, Tabela } from './Graficos'
@@ -7,11 +8,10 @@ import { CartaoViagem, Entradas, Falta, Placar, PorConta, type Vista } from './p
 import { Meta } from './Previsao'
 import { Caminho, Tenho } from './Saldos'
 
-const SEM = 'sem'
 const cheio = (e: Estado) => e === 'completo'
 const variou = (v: number, moeda: Moeda) => v === 0 ? 'igual' : `${dinheiro(Math.abs(v), moeda, true)} ${v > 0 ? 'a mais' : 'a menos'}`
 
-export function Ano({ todos, ls, base, moeda, ano, lado, abrir, abrirViagem, inicio, fim, aoMudar }: Vista & { abrir: (m: number) => void; inicio: Posicao[]; fim: Posicao[]; aoMudar: () => Promise<void> }) {
+export function Ano({ todos, ls, base, moeda, ano, lado, abrir, abrirViagem, abrirCategoria, inicio, fim, aoMudar }: Vista & { abrir: (m: number) => void; inicio: Posicao[]; fim: Posicao[]; aoMudar: () => Promise<void> }) {
   const contas = base.contas.filter(c => c.moeda === moeda && c.tipo !== 'dinheiro' && (lado === 'tudo' || c.titular === lado)), est = verEstados(contas, base.importacoes, ano, hoje())
   const gastos = de(ls, 'gasto'), v = MESES.map((_, m) => resumo(todos.filter(l => mesDe(l) === m), base.contas, lado)), porGasto = porMes(gastos).map(x => -x || 0)
   const temMes = (m: number) => est[m] !== 'futuro', ultimo = est.lastIndexOf('completo') >= 0 ? est.lastIndexOf('completo') : Math.max(0, est.lastIndexOf('parcial'))
@@ -42,7 +42,7 @@ export function Ano({ todos, ls, base, moeda, ano, lado, abrir, abrirViagem, ini
         </section>
         {completos.length > 1 && gastos.length > 0 && <Comparar {...{ gastos, base, moeda, est, completos }} />}
       </div>
-      {gastos.length > 0 && <Categorias {...{ gastos, base, moeda, est }} />}
+      {gastos.length > 0 && <Categorias {...{ gastos, base, moeda, est, abrirCategoria }} />}
       {lado === 'tudo' && <Lados {...{ gastos, base, moeda, est, inicial: ultimo }} />}
       <div className="g6 pilha"><PorConta {...{ ls, base, moeda }} /></div>
       <div className="g6 pilha">{lado !== 'empresa' && base.viagens.filter(t => t.inicio.slice(0, 4) <= String(ano) && t.fim.slice(0, 4) >= String(ano)).map(t => <CartaoViagem key={t.id} v={t} abrir={abrirViagem} />)}<Entradas {...{ ls, moeda }} /></div>
@@ -51,7 +51,7 @@ export function Ano({ todos, ls, base, moeda, ano, lado, abrir, abrirViagem, ini
 }
 
 /** Cada categoria com a evolução do ano; escolher uma abre as colunas dela, com a média. */
-function Categorias({ gastos, base, moeda, est }: { gastos: Lancamento[]; base: Vista['base']; moeda: Moeda; est: Estado[] }) {
+function Categorias({ gastos, base, moeda, est, abrirCategoria }: { gastos: Lancamento[]; base: Vista['base']; moeda: Moeda; est: Estado[]; abrirCategoria: Vista['abrirCategoria'] }) {
   const linhas = [...base.categorias.map(c => ({ id: c.id, nome: c.nome })), { id: SEM, nome: 'Sem categoria' }]
     .map(c => { const v = porMes(gastos.filter(l => (l.categoria_id ?? SEM) === c.id)).map(x => -x || 0); return { ...c, v, total: v.reduce((a, b) => a + Math.round(b * 100), 0) / 100 } }).filter(c => c.v.some(x => x !== 0)).sort((a, b) => b.total - a.total)
   const [id, setId] = useState(linhas[0]?.id), [sel, setSel] = useState<number | null>(null), [ponta, setPonta] = useState<number | null>(null), c = linhas.find(x => x.id === id) ?? linhas[0]
@@ -64,7 +64,8 @@ function Categorias({ gastos, base, moeda, est }: { gastos: Lancamento[]; base: 
       <div className="cat-foco" ref={foco}><h3 className="forte">{c.nome}</h3>
         <Colunas titulo={`Gasto com ${c.nome} em cada mês`} series={[{ nome: c.nome, cor: 'cor-saiu', v: c.v }]} estados={est} moeda={moeda} escolhido={m} escolher={setSel} apontar={setPonta} referencia={{ nome: 'média', v: med }} altura={220} />
         <Legenda itens={[...(med > 0 ? [{ nome: `Média de ${dinheiro(med, moeda, true)} por mês completo`, cor: 'cor-ref' }] : [])]} parcial={est.some((e, i) => e === 'parcial' && c.v[i] > 0)} />
-        <Leitura titulo={`${MESES[m]}${est[m] === 'parcial' ? ', ainda incompleto' : ''}`} itens={[{ nome: 'Gasto', valor: dinheiro(c.v[m], moeda, true) }, { nome: 'No ano', valor: dinheiro(c.total, moeda, true) }, { nome: 'Do total', valor: `${(todos > 0 ? c.total / todos * 100 : 0).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%` }]} />
+        <Leitura titulo={`${MESES[m]}${est[m] === 'parcial' ? ', ainda incompleto' : ''}`} itens={[{ nome: 'Gasto', valor: dinheiro(c.v[m], moeda, true) }, { nome: 'No ano', valor: dinheiro(c.total, moeda, true) }, { nome: 'Do total', valor: `${(todos > 0 ? c.total / todos * 100 : 0).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%` }]}>
+          <button onClick={() => abrirCategoria(c.id)}>Ver todos os gastos</button></Leitura>
       </div>
       <div className="cat-tabela"><Tabela cab={['Categoria', ...MESES.filter((_, i) => est[i] !== 'futuro').map(n => n.slice(0, 3)), 'Ano']} linhas={linhas.map(x => [x.nome, ...x.v.filter((_, i) => est[i] !== 'futuro').map(y => dinheiro(y, moeda, true)), dinheiro(x.total, moeda, true)])} /></div>
     </section>

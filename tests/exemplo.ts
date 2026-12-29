@@ -1,6 +1,6 @@
 import type { Fonte } from '../src/App'
 import type { Base } from '../src/lib/api'
-import type { Conta, Lancamento, Natureza, Posicao } from '../src/lib/tipos'
+import type { Conta, Lancamento, Natureza, Posicao, Viagem } from '../src/lib/tipos'
 
 // Tudo inventado: nomes, valores e datas. Serve para os testes e para ver as telas sem dado de ninguém.
 const conta = (id: string, nome: string, tipo: Conta['tipo'], titular: Conta['titular'] = 'pessoal', moeda: Conta['moeda'] = 'BRL', paga_por: string | null = null): Conta => ({ id, nome, tipo, moeda, titular, marcas: [], paga_por })
@@ -11,6 +11,7 @@ export function exemplo(ano: number, hoje: string) {
   let semente = 7; const ale = () => (semente = semente * 16807 % 2147483647) / 2147483647
   const ls: Lancamento[] = []; let n = 0
   const add = (conta_id: string, data: string, descricao: string, valor: number, natureza: Natureza, categoria_id: string | null = null) => { if (data <= hoje) ls.push({ id: `l${++n}`, conta_id, data, descricao, valor: Math.round(valor * 100) / 100, natureza, categoria_id, chave: `k${n}`, par_id: null, nota: null, viagem_id: null, aguarda: null }) }
+  const viagem: Viagem = { id: 'v1', nome: 'Cidade Exemplo', inicio: `${ano}-12-20`, fim: `${ano + 1}-01-03`, cotacoes: { ARS: .0035 }, nota: null }
   const meses = [[ano - 1, 12], ...Array.from({ length: 12 }, (_, i) => [ano, i + 1])]
   let fatura = 2400, faturaE = 900
   for (const [a, m] of meses) {
@@ -31,13 +32,14 @@ export function exemplo(ano: number, hoje: string) {
     if (m === 12 && a === ano) { add('ps', d(21), 'Dinheiro adicionado à conta', 420000, 'transferencia'); add('ps', d(22), 'Parrilla Exemplo', -61500, 'gasto', 're'); add('ps', d(23), 'Museo Exemplo', -14000, 'gasto', 'la') }
   }
   for (const [a, m, v, j] of [[ano, 9, 1500, 0], [ano, 10, 0, 84.2], [ano, 11, 900, 0], [ano, 12, 700, 51.7]]) { const d = (x: number) => `${a}-${p2(m)}-${p2(x)}`; if (j) add('bv', d(1), 'Juros do cheque especial', -j, 'gasto', 'im'); if (v) add('bv', d(3), 'Pix para Loja Exemplo', -v, 'gasto', 'co') }
+  ls.forEach(l => { if (l.conta_id === 'ps' && l.natureza === 'gasto' || l.categoria_id === 'vi' && l.data >= `${ano}-10-01`) l.viagem_id = viagem.id })
   ls.sort((x, y) => x.data < y.data ? 1 : -1)
   const inicial: Record<string, number> = { ba: 6200, bv: 900, be: 21000, ca: -2400, ce: -900, ps: 0 }
   const fimMes = `${ano}-12-26`, base0 = `${ano - 1}-12-01`
   const saldo = (id: string, ate: string): Posicao => id in inicial ? { conta_id: id, base_data: ate < fimMes ? ate : fimMes, base_valor: 0, fonte: 'extrato', saldo: Math.round((inicial[id] + ls.filter(l => l.conta_id === id && l.data >= base0 && l.data <= ate).reduce((s, l) => s + l.valor, 0)) * 100) / 100 } : { conta_id: id, base_data: null, base_valor: null, fonte: null, saldo: null }
   const posicao = (ate: string) => contas.map(c => { const p = saldo(c.id, ate); return { ...p, base_valor: p.saldo } })
   const base: Base = {
-    contas, limites: [{ categoria_id: 'me', moeda: 'BRL', valor: 1800 }], regras: [], viagens: [],
+    contas, limites: [{ categoria_id: 'me', moeda: 'BRL', valor: 1800 }], regras: [], viagens: [viagem],
     categorias: [...CATS.map(([id, nome], ordem) => ({ id, nome, ordem })), { id: 'ca1', nome: 'Casa', ordem: 20 }, { id: 'ed', nome: 'Educação', ordem: 21 }, { id: 'im', nome: 'Impostos', ordem: 22 }],
     importacoes: contas.filter(c => c.tipo !== 'dinheiro').map(c => ({ id: 'i' + c.id, conta_id: c.id, referencia: c.tipo === 'cartao' ? `fatura:${ano + 1}-01-05` : 'x', formato: 'ofx', inicio: `${ano - 1}-12-01`, fim: c.tipo === 'cartao' ? `${ano}-12-18` : fimMes, novos: 1 })),
     ligacoes: [{ conta_id: 'ba', item: 'i', externa: 'e', nome: 'Banco Azul', corte: `${ano}-12-26`, lida_em: `${hoje}T10:00:00Z` }],
@@ -48,6 +50,6 @@ export function exemplo(ano: number, hoje: string) {
     ],
     posicao: posicao(hoje), conferencia: contas.filter(c => c.id in inicial).map(c => ({ conta_id: c.id, de: `${ano - 1}-12-31`, ate: fimMes, diferenca: 0 })),
   }
-  const fonte: Fonte = { base: async () => base, ano: async () => ({ ls, inicio: posicao(`${ano - 1}-12-31`), fim: posicao(hoje) }) }
+  const fonte: Fonte = { base: async () => base, ano: async () => ({ ls, inicio: posicao(`${ano - 1}-12-31`), fim: posicao(hoje) }), gastos: async () => ls.filter(l => l.natureza === 'gasto'), viagem: async id => ls.filter(l => l.viagem_id === id) }
   return { ls, base, fonte, posicao }
 }

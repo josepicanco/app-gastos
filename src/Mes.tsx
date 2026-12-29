@@ -23,7 +23,7 @@ function RitmoDoMes({ gastos, antes, ano, mes, moeda, estado, estadoAntes, ultim
   )
 }
 
-export function Mes({ todos, ls, base, moeda, ano, mes, lado, ano12, antes, editar, abrirViagem, aoMudar, verPrevisao }: Vista & { verPrevisao: () => void; mes: number; editar: (l: Lancamento) => void; aoMudar: () => Promise<void> }) {
+export function Mes({ todos, ls, base, moeda, ano, mes, lado, ano12, antes, editar, abrirViagem, abrirCategoria, aoMudar, verPrevisao }: Vista & { verPrevisao: () => void; mes: number; editar: (l: Lancamento) => void; aoMudar: () => Promise<void> }) {
   const [filtro, setFiltro] = useState<string | null>(null), [ver, setVer] = useState<'saidas' | 'entradas' | 'tudo'>('saidas'), [busca, setBusca] = useState('')
   const contas = new Map(base.contas.map(c => [c.id, c])), cats = new Map(base.categorias.map(c => [c.id, c.nome]))
   const gastos = de(ls, 'gasto'), b = busca.trim().toLowerCase(), ym = `${ano}-${p2(mes)}`
@@ -50,6 +50,7 @@ export function Mes({ todos, ls, base, moeda, ano, mes, lado, ano12, antes, edit
       </div>
       <section className="cartao">
         <div className="cab"><h2>{filtro ? cats.get(filtro) : 'Lançamentos'}</h2>{filtro && <button className="texto" onClick={() => setFiltro(null)}>Ver todas</button>}</div>
+        {filtro && <button onClick={() => abrirCategoria(filtro)}>Ver os gastos de todos os meses</button>}
         {!filtro && <Opcoes rotulo="Mostrar" valor={ver} mudar={setVer} itens={[['saidas', 'Saídas'], ['entradas', 'Entradas'], ['tudo', 'Tudo']]} />}
         {ls.length > 12 && <input type="search" aria-label="Buscar" placeholder="Buscar" value={busca} onChange={e => setBusca(e.target.value)} />}
         {!lista.length && <p className="vazio">{ls.length ? 'Nada encontrado.' : 'Nenhum lançamento neste mês. Toque em + para anotar um gasto ou traga um extrato em Extratos.'}</p>}
