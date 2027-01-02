@@ -3,7 +3,7 @@ on:
   push:
     branches: [claude/grupos-teste]
 permissions:
-  contents: read
+  contents: write
 jobs:
   conferir:
     runs-on: ubuntu-latest
@@ -16,6 +16,7 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
-      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
-        with:
-          path: dist
+      - run: |
+          cd dist && git init -q && git add -A
+          git -c user.name=Claude -c user.email=noreply@anthropic.com commit -qm "Telas de teste com dados inventados"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:refs/heads/claude/grupos-teste-telas
