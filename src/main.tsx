@@ -1,8 +1,6 @@
-import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { App } from './App'
+import { Dentro } from './App'
+import { exemplo } from '../tests/exemplo'
 import './estilo.css'
-
-// não abre dentro de outra página
-if (window.top === window.self) createRoot(document.getElementById('raiz')!).render(<StrictMode><App /></StrictMode>)
-if (import.meta.env.PROD && 'serviceWorker' in navigator) void navigator.serviceWorker.register('./sw.js')
+const { fonte } = exemplo(2026, '2026-12-28')
+createRoot(document.getElementById('root') ?? document.body.appendChild(document.createElement('div'))).render(<Dentro fonte={fonte} />)
