@@ -88,7 +88,7 @@ export function planoDoAno(base: DaBase, gastos: Lancamento[], receitas: Lancame
     const troca = dela.some(i => i.previsto || i.plano?.troca_media), fixa = troca || aparte
     const med = fixa ? 0 : Math.max(0, Math.round(base12 / 12)), par = (parcelas.get(c.id) ?? zeros()).map(cent)
     const de = (t: Plano['tipo'], m: number) => dela.filter(i => i.tipo === t).reduce((s, i) => s + cent(i.meses[m]), 0)
-    dela.filter(i => i.plano?.direto).forEach(i => i.meses.forEach((v, m) => { if (zero + m <= agora) re[m] += cent(v) }))
+    dela.filter(i => i.plano?.direto).forEach(i => i.meses.forEach((v, m) => { if (zero + m <= agora && !ls.some(x => absoluto(x.l.data) === zero + m && combina(i.plano!.padrao, x.l.descricao))) re[m] += cent(v) }))
     const certo = zeros().map((_, m) => de('certo', m) + par[m]), suposto = zeros().map((_, m) => de('suposicao', m)), media = par.map(p => Math.max(0, med - p)), previsto = certo.map((v, m) => v + suposto[m] + media[m])
     const t = base.limites.find(l => l.categoria_id === c.id && l.moeda === 'BRL'), teto = t ? Number(t.valor) : null
     const meta = previsto.map((v, m) => fixa || teto === null ? v : Math.max(cent(teto), certo[m])), r = (v: Doze) => v.map(x => x / 100)
@@ -97,7 +97,7 @@ export function planoDoAno(base: DaBase, gastos: Lancamento[], receitas: Lancame
 
   const entradas = todos.filter(i => !i.categoria_id).map((i): Entrada => ({ ...i, real: zeros() })), outras = zeros(), outrasAntes = zeros()
   for (const l of receitas) {
-    if ((moeda.get(l.conta_id) ?? 'BRL') !== 'BRL') continue
+    if ((moeda.get(l.conta_id) ?? 'BRL') !== 'BRL' || lancPontual.has(l.id)) continue // empréstimo que caiu na conta não é ganho
     const m = absoluto(l.data) - zero, dona = entradas.find(e => combina(e.plano?.padrao ?? null, l.descricao))
     if (m >= 0 && m < 12) (dona ? dona.real : outras)[m] += cent(l.valor)
     else if (m >= -12 && m < 0 && !dona) outrasAntes[m + 12] += cent(l.valor)

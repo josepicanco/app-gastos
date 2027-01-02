@@ -43,13 +43,16 @@ it('previsto com categoria entra como certo e para quando é encerrado', () => {
 it('quanto ganhar por fora: gastos da meta mais o que foi marcado, menos as entradas', () => {
   const planos = [plano({ categoria_id: 'im', valor: 1000, troca_media: true }), plano({ valor: 500, padrao: 'cliente a', tipo: 'suposicao' }), plano({ valor: 200, tipo: 'fora' }), plano({ categoria_id: 'vi', valor: 1200, meses: 1, tipo: 'fora', na_meta: true }), plano({ categoria_id: 'vi', valor: 9999, meses: 1, tipo: 'fora' })]
   const r = (data: string, valor: number, descricao: string): Lancamento => ({ ...g(data, 0, null, descricao), valor, natureza: 'receita' })
-  const p = planoDoAno({ ...limpa, limites: [], planos }, [], [r('2026-02-01', 1200, 'Pix de Outro'), r('2026-02-01', 700, 'Pix de Cliente A'), r('2027-01-01', 300, 'Pix de Outro')], 2027, '2027-01-02'), f = falta(p)
+  const emprestimo = r('2026-02-02', 5000, 'Empréstimo')
+  const p = planoDoAno({ ...limpa, limites: [], planos, pontuais: [{ categoria_id: null, lancamento_id: emprestimo.id, motivo: 'x' }] }, [], [emprestimo, r('2026-02-01', 1200, 'Pix de Outro'), r('2026-02-01', 700, 'Pix de Cliente A'), r('2027-01-01', 300, 'Pix de Outro')], 2027, '2027-01-02'), f = falta(p)
   expect(f.sem).toBe(600); expect(f.com).toBe(400); expect(f.sobra[0]).toBe(-1700); expect(f.sobra[1]).toBe(-500)
   expect(somar(p.outrasAntes)).toBe(1200); expect(p.outras[0]).toBe(300)
 })
 it('o que é descontado direto conta como gasto do mês que já começou', () => {
   const p = planoDoAno({ ...limpa, planos: [plano({ categoria_id: 'sa', valor: 80, direto: true })] }, [], [], 2027, '2027-02-02')
   expect(acha(p, 'sa').real.slice(0, 3)).toEqual([80, 80, 0])
+  const q = planoDoAno({ ...limpa, planos: [plano({ categoria_id: 'sa', valor: 80, direto: true, padrao: 'plano x' })] }, [g('2027-01-05', 82, 'sa', 'Plano X')], [], 2027, '2027-02-02')
+  expect(acha(q, 'sa').real.slice(0, 3)).toEqual([82, 80, 0]) // se alguém lançou, não conta de novo
 })
 it('a soma das linhas é o total, e a previsão é certo mais média mais suposição', () => {
   const { ls } = exemplo(2026, '2026-12-28'), p = planoDoAno(base, ls.filter(l => l.natureza === 'gasto'), [], 2027, '2027-01-02'), t = total(p.linhas)

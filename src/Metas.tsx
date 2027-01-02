@@ -82,16 +82,16 @@ function Ganhar({ p, m, aoMudar, editar }: { p: DoPlano; m: number; aoMudar: () 
   const media = somar(p.outrasAntes) / 12, aperto = f.sobra.map((v, i) => ({ v, i })).sort((a, b) => a.v - b.v).slice(0, 3)
   if (!certas.length) return null
   return (
-    <section className="cartao total"><h2>Quanto ganhar por fora</h2>
-      <p>Por mês, na média do ano, sem contar os extras</p><strong>{real(f.sem)}</strong>
-      {talvez.length > 0 && <p>Se vierem os extras ({talvez.map(t => t.descricao).join(', ')}), a meta cai para <b>{real(f.com)}</b> por mês.</p>}
+    <section className="cartao total ganhar"><h2>Quanto outros clientes precisam trazer</h2>
+      <p>Por mês, na média do ano, para pagar tudo abaixo</p><strong>{real(f.sem)}</strong>
+      {f.sem > 0 && talvez.length > 0 && <p>Se também vier {talvez.map(t => `${t.descricao}, ${real(t.total / 12)} por mês`).join(' e ')}, cai para <b>{real(f.com)}</b> por mês.</p>}
       <ul className="lista-simples">
         <li><span>Gastos com a meta</span><span>{real((somar(f.meta) - somar(f.aparte)) / 12)}</span></li>
         {somar(f.aparte) > 0 && <li><span>Viagens e festas</span><span>{real(somar(f.aparte) / 12)}</span></li>}
         <li><span>Planos marcados abaixo</span><span>{real(somar(f.extras) / 12)}</span></li>
         {certas.map(e => <li key={e.id}><span>{e.descricao}<small className="linha">{e.tipo === 'suposicao' ? 'Suposição, ' : ''}{quando(e.meses)}</small></span><span><button className="texto" onClick={() => editar(e.plano!)} aria-label={`Mudar ${e.descricao}`}>−{real(e.total / 12)}</button></span></li>)}
       </ul>
-      <p className="menor">Em {p.ano - 1}, outros clientes e entradas avulsas trouxeram {real(media)} por mês.{somar(p.outras) > 0 ? ` Em ${p.ano}, já vieram ${real(somar(p.outras))}.` : ''} O saldo que já está nas contas não entra nesta conta.</p>
+      <p className="menor">Em {p.ano - 1}, outros clientes e entradas avulsas trouxeram {real(media)} por mês.{somar(p.outras) > 0 ? ` Em ${p.ano}, já vieram ${real(somar(p.outras))}.` : ''} O saldo que já está nas contas não foi usado aqui.</p>
       {fora.length > 0 && <><h3>O que mais você quer pagar com isso</h3><ul className="marcas">{fora.map(i => <li key={i.id}><label className="marcar"><input type="checkbox" checked={i.plano!.na_meta} disabled={ocupado} onChange={() => void marcar(i)} /><span>{i.descricao}<small className="linha">{real(i.total)} no ano, {quando(i.meses)}</small></span></label></li>)}</ul></>}
       {erro && <p className="erro" role="alert">{erro}</p>}
       <h3>Meses mais apertados</h3><p className="menor">Entradas esperadas menos a meta e os planos marcados, sem nada por fora.</p>
@@ -105,7 +105,7 @@ function Ganhar({ p, m, aoMudar, editar }: { p: DoPlano; m: number; aoMudar: () 
 function Itens({ p, base, editar }: { p: DoPlano; base: Base; editar: (i: Partial<Plano>) => void }) {
   const nome = new Map(base.categorias.map(c => [c.id, c.nome])), todos = [...p.entradas, ...p.itens]
   return (
-    <section className="cartao"><div className="cab"><h2>O que entrou na conta</h2><button onClick={() => editar({})}>Acrescentar</button></div>
+    <section className="cartao itens"><div className="cab"><h2>O que entrou na conta</h2><button onClick={() => editar({})}>Acrescentar</button></div>
       <p className="menor">Toque em um item para mudar o valor. O resto é a média de {p.ano - 1}, sem o que aconteceu uma vez só.</p>
       {TIPOS.map(([tipo, titulo]) => { const v = todos.filter(i => i.tipo === tipo); return v.length > 0 && <div key={tipo} className="dia"><h3>{titulo}</h3>
         <ul className="vem">{v.map(i => { const c = <><span className="desc">{i.descricao}<small>{[i.categoria_id ? nome.get(i.categoria_id) : 'Entrada', quando(i.meses), i.nota].filter(Boolean).join('. ')}</small></span><span className={`num ${i.categoria_id ? '' : 'entra'}`}>{real(porVez(i) ?? i.total)}<small>{porVez(i) ? i.meses.filter(x => x).length > 1 ? 'por mês' : 'uma vez' : 'no ano'}</small></span></>; return <li key={i.id}>{i.plano ? <button onClick={() => editar(i.plano!)}>{c}</button> : <div>{c}</div>}</li> })}</ul></div> })}
