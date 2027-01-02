@@ -6,6 +6,7 @@ import type { Conta, Lancamento, Natureza, Posicao, Viagem } from '../src/lib/ti
 const conta = (id: string, nome: string, tipo: Conta['tipo'], titular: Conta['titular'] = 'pessoal', moeda: Conta['moeda'] = 'BRL', paga_por: string | null = null): Conta => ({ id, nome, tipo, moeda, titular, marcas: [], paga_por })
 export const contas: Conta[] = [conta('ba', 'Banco Azul', 'conta'), conta('ca', 'Cartão Azul', 'cartao', 'pessoal', 'BRL', 'ba'), conta('bv', 'Banco Verde', 'conta'), conta('ps', 'Conta em pesos', 'conta', 'pessoal', 'ARS'), conta('be', 'Conta da empresa', 'conta', 'empresa'), conta('ce', 'Cartão da empresa', 'cartao', 'empresa', 'BRL', 'be'), conta('dd', 'Dinheiro', 'dinheiro')]
 const CATS: [string, string, number, number][] = [['me', 'Mercado', 9, 190], ['re', 'Restaurante e lanche', 8, 85], ['tr', 'Transporte', 6, 120], ['sa', 'Saúde', 3, 140], ['as', 'Assinaturas', 5, 48], ['co', 'Compras', 3, 260], ['la', 'Lazer', 2, 130], ['fi', 'Filhos', 2, 170], ['pe', 'Pet', 1, 210], ['vi', 'Viagem', 1, 380]]
+const GRUPO: Record<string, string> = { me: 'Alimentação', re: 'Alimentação', tr: 'Transporte', sa: 'Família e saúde', fi: 'Família e saúde', pe: 'Família e saúde', as: 'Assinaturas e estudo', la: 'Viagens e festas', vi: 'Viagens e festas' }
 const p2 = (n: number) => String(n).padStart(2, '0')
 export function exemplo(ano: number, hoje: string) {
   let semente = 7; const ale = () => (semente = semente * 16807 % 2147483647) / 2147483647
@@ -40,7 +41,7 @@ export function exemplo(ano: number, hoje: string) {
   const posicao = (ate: string) => contas.map(c => { const p = saldo(c.id, ate); return { ...p, base_valor: p.saldo } })
   const base: Base = {
     contas, limites: [{ categoria_id: 'me', moeda: 'BRL', valor: 1800 }], regras: [], viagens: [viagem],
-    categorias: [...CATS.map(([id, nome], ordem) => ({ id, nome, ordem })), { id: 'ca1', nome: 'Casa', ordem: 20 }, { id: 'ed', nome: 'Educação', ordem: 21 }, { id: 'im', nome: 'Impostos', ordem: 22 }],
+    categorias: [...CATS.map(([id, nome], ordem) => ({ id, nome, ordem, grupo: GRUPO[id] ?? null })), { id: 'ca1', nome: 'Casa', ordem: 20, grupo: 'Moradia' }, { id: 'ed', nome: 'Educação', ordem: 21, grupo: 'Assinaturas e estudo' }, { id: 'im', nome: 'Impostos', ordem: 22 }],
     importacoes: contas.filter(c => c.tipo !== 'dinheiro').map(c => ({ id: 'i' + c.id, conta_id: c.id, referencia: c.tipo === 'cartao' ? `fatura:${ano + 1}-01-05` : 'x', formato: 'ofx', inicio: `${ano - 1}-12-01`, fim: c.tipo === 'cartao' ? `${ano}-12-18` : fimMes, novos: 1 })),
     ligacoes: [{ conta_id: 'ba', item: 'i', externa: 'e', nome: 'Banco Azul', corte: `${ano}-12-26`, lida_em: `${hoje}T10:00:00Z` }],
     recentes: ls.filter(l => l.data >= `${ano}-08-01` && l.data <= hoje),

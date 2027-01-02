@@ -42,10 +42,10 @@ export function acumulado(gastos: Lancamento[], ate: number): number[] {
   return dia.map(v => (s += v) / 100)
 }
 
-/** O que mudou de um mês para o outro, por categoria, da maior mudança para a menor. */
-export function comparar(gastos: Lancamento[], a: number, b: number) {
+/** O que mudou de um mês para o outro, por categoria, da maior mudança para a menor. A chave pode juntar várias em uma. */
+export function comparar(gastos: Lancamento[], a: number, b: number, chave: (l: Lancamento) => string | null = l => l.categoria_id) {
   const m = new Map<string | null, { a: number; b: number }>()
-  gastos.forEach(l => { const i = mesDe(l); if (i !== a && i !== b) return; const x = m.get(l.categoria_id) ?? { a: 0, b: 0 }; if (i === a) x.a -= cent(l.valor); if (i === b) x.b -= cent(l.valor); m.set(l.categoria_id, x) })
+  gastos.forEach(l => { const i = mesDe(l); if (i !== a && i !== b) return; const k = chave(l), x = m.get(k) ?? { a: 0, b: 0 }; if (i === a) x.a -= cent(l.valor); if (i === b) x.b -= cent(l.valor); m.set(k, x) })
   return [...m].map(([id, x]) => ({ id, a: x.a / 100, b: x.b / 100, dif: (x.b - x.a) / 100 })).filter(x => x.a || x.b).sort((x, y) => Math.abs(y.dif) - Math.abs(x.dif))
 }
 

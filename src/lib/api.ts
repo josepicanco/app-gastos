@@ -22,7 +22,7 @@ export const carregarPosicao = async (ate: string) => (await ok<Posicao[]>(supa.
 export async function carregarBase(): Promise<Base> {
   const [contas, categorias, limites, regras, importacoes, viagens, posicao, conferencia, previstos, ligacoes, recentes] = await Promise.all([
     ok<Conta[]>(supa.from('gastos_contas').select('id,nome,tipo,moeda,titular,marcas,paga_por').order('criado_em').order('nome')),
-    ok<Categoria[]>(supa.from('gastos_categorias').select('id,nome,ordem').order('ordem').order('nome')),
+    ok<Categoria[]>(supa.from('gastos_categorias').select('id,nome,ordem,grupo').order('ordem').order('nome')),
     ok<Limite[]>(supa.from('gastos_limites').select('categoria_id,moeda,valor')),
     ok<Regra[]>(supa.from('gastos_regras').select('padrao,categoria_id,natureza,titular')),
     ok<Importacao[]>(supa.from('gastos_importacoes').select('id,conta_id,referencia,formato,inicio,fim,novos').order('fim')),
@@ -83,7 +83,8 @@ export const classificarNoBanco = (id: string, categoria: string | null, naturez
 export const definirLimite = (categoria_id: string, moeda: string, valor: number | null) => valor
   ? ok(supa.from('gastos_limites').upsert({ categoria_id, moeda, valor }, { onConflict: 'categoria_id,moeda' }))
   : ok(supa.from('gastos_limites').delete().eq('categoria_id', categoria_id).eq('moeda', moeda))
-export const criarCategoria = (nome: string) => ok(supa.from('gastos_categorias').insert({ nome, ordem: 90 }))
+export const criarCategoria = (nome: string, grupo: string | null) => ok(supa.from('gastos_categorias').insert({ nome, grupo, ordem: 90 }))
+export const mudarGrupo = (id: string, grupo: string | null) => ok(supa.from('gastos_categorias').update({ grupo }).eq('id', id))
 export const criarConta = (nome: string, tipo: string, moeda: string, titular: string) => ok(supa.from('gastos_contas').insert({ nome, tipo, moeda, titular }))
 // Só neste aparelho: o mesmo login serve a outros sistemas e eles continuam abertos.
 export const sair = () => supa.auth.signOut({ scope: 'local' })
