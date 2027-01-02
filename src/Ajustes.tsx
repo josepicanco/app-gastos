@@ -34,7 +34,7 @@ export function Ajustes({ base, moeda, mudarMoeda, moedas, aoMudar }: { base: Ba
         <h2>Categorias e subcategorias</h2>
         <p>Em que categoria cada subcategoria aparece. Escreva um nome novo para criar outra categoria.</p>
         <datalist id="grupos">{gs.map(g => <option key={g.id} value={g.nome} />)}</datalist>
-        <ul className="limites">{gs.flatMap(g => g.subs).map(c => <li key={c.id + nomeGrupo(c)}><label><span>{c.nome}</span><input list="grupos" maxLength={40} defaultValue={nomeGrupo(c)}
+        <ul className="limites onde">{gs.flatMap(g => g.subs).map(c => <li key={c.id + nomeGrupo(c)}><label><span>{c.nome}</span><input list="grupos" maxLength={40} defaultValue={nomeGrupo(c)}
           onBlur={e => { const n = e.target.value.trim() || c.nome; if (n !== nomeGrupo(c)) void rodar(() => mudarGrupo(c.id, n), `${c.nome} agora fica em ${n}.`) }} /></label></li>)}</ul>
         <form className="lado" onSubmit={e => { e.preventDefault(); const f = e.currentTarget, d = new FormData(f), n = String(d.get('nome')).trim(), g = String(d.get('grupo')).trim(); if (n) void rodar(() => criarCategoria(n, g || null), 'Subcategoria criada.').then(() => f.reset()) }}>
           <label>Nova subcategoria<input name="nome" maxLength={40} required /></label><label>Dentro de<input name="grupo" list="grupos" maxLength={40} placeholder="Sozinha" /></label><button>Criar</button>
