@@ -4,14 +4,22 @@ import type { Base } from './lib/api'
 import { registrarSaque, salvarManual, mudarManual, apagarManual, classificarNoBanco } from './lib/api'
 import type { Conta } from './lib/tipos'
 import { padraoDe } from './lib/classificar'
+import { grupos, temSubs } from './lib/grupos'
 import { diaBR, dinheiro, hoje, lerValor, SIMBOLO } from './lib/dinheiro'
 import type { Lancamento, Moeda, Natureza, Titular } from './lib/tipos'
 
-function Categorias({ base, valor, mudar }: { base: Base; valor: string | null; mudar: (v: string) => void }) {
+/** Primeiro a categoria, depois a subcategoria. Quem tem uma só já fica escolhida. */
+function Categorias({ base, valor, mudar }: { base: Base; valor: string | null; mudar: (v: string | null) => void }) {
+  const gs = grupos(base.categorias), [id, setId] = useState(() => gs.find(g => g.subs.some(s => s.id === valor))?.id), g = gs.find(x => x.id === id)
   return (
-    <fieldset className="fichas"><legend>Categoria</legend>
-      {base.categorias.map(c => <button key={c.id} type="button" aria-pressed={c.id === valor} onClick={() => mudar(c.id)}>{c.nome}</button>)}
-    </fieldset>
+    <>
+      <fieldset className="fichas"><legend>Categoria</legend>
+        {gs.map(x => <button key={x.id} type="button" aria-pressed={x.id === id} onClick={() => { if (x.id === id) return; setId(x.id); mudar(x.subs.length === 1 ? x.subs[0].id : null) }}>{x.nome}</button>)}
+      </fieldset>
+      {g && temSubs(g) && <fieldset className="fichas"><legend>Subcategoria de {g.nome}</legend>
+        {g.subs.map(c => <button key={c.id} type="button" aria-pressed={c.id === valor} onClick={() => mudar(c.id)}>{c.nome}</button>)}
+      </fieldset>}
+    </>
   )
 }
 
@@ -35,7 +43,7 @@ export function Lancar({ base, aoFechar, aoSalvar }: { base: Base; aoFechar: () 
     const v = lerValor(valor)
     if (!v) return setErro('Informe um valor, por exemplo 12,50.')
     if (!data) return setErro('Informe a data.')
-    if (modo === 'gasto' && !cat) return setErro('Escolha a categoria.')
+    if (modo === 'gasto' && !cat) return setErro('Escolha a categoria e a subcategoria.')
     setErro(''); setOcupado(true)
     try {
       if (modo === 'saque') await registrarSaque(banco, data, v)
@@ -84,6 +92,7 @@ export function Editar({ l, base, aoFechar, aoSalvar }: { l: Lancamento; base: B
   async function salvar() {
     const v = lerValor(valor)
     if (manual && (!v || !desc.trim() || !data)) return setErro('Preencha valor, descrição e data.')
+    if (nat === 'gasto' && !cat && l.categoria_id) return setErro('Escolha a subcategoria.')
     await rodar(async () => {
       if (manual) await mudarManual(l.id, { valor: Math.sign(l.valor) * v!, descricao: desc.trim(), data })
       if (cat !== l.categoria_id || nat !== l.natureza || todos) await classificarNoBanco(l.id, nat === 'gasto' ? cat : null, nat, todos ? padrao : null)

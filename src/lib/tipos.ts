@@ -3,7 +3,7 @@ export type Natureza = 'gasto' | 'receita' | 'transferencia' | 'repasse'
 export type Titular = 'pessoal' | 'empresa'
 export type TipoConta = 'conta' | 'cartao' | 'dinheiro'
 export interface Conta { id: string; nome: string; tipo: TipoConta; moeda: Moeda; titular: Titular; marcas: string[]; paga_por: string | null }
-export interface Categoria { id: string; nome: string; ordem: number }
+export interface Categoria { id: string; nome: string; ordem: number; grupo?: string | null }
 export interface Limite { categoria_id: string; moeda: Moeda; valor: number }
 export interface Regra { padrao: string; categoria_id: string | null; natureza: Natureza | null; titular: Titular | null }
 /** cotacoes: quanto vale em reais uma unidade de cada moeda */

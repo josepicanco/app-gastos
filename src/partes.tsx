@@ -2,6 +2,7 @@ import type { Base } from './lib/api'
 import { resumo, soma, type Lado } from './lib/analise'
 import { cobertura } from './lib/cobertura'
 import { dinheiro, hoje } from './lib/dinheiro'
+import { grupos, temSubs } from './lib/grupos'
 import type { Lancamento, Moeda, Viagem as V } from './lib/tipos'
 
 export interface Vista { todos: Lancamento[]; ls: Lancamento[]; ano12: Lancamento[]; antes: Lancamento[]; base: Base; moeda: Moeda; ano: number; lado: Lado; abrirViagem: (v: V) => void; abrirCategoria: (id: string) => void }
@@ -41,20 +42,32 @@ export function Entradas({ ls, moeda }: { ls: Lancamento[]; moeda: Moeda }) {
 
 export const CartaoViagem = ({ v, abrir }: { v: V; abrir: (v: V) => void }) => <button className="cartao viagem" onClick={() => abrir(v)}><span>Viagem {v.nome}</span><span className="texto">Ver total</span></button>
 
+/** Uma linha por categoria. Tocar escolhe a categoria e abre as subcategorias dela. */
 export function PorCategoria({ gastos, base, moeda, meses, filtro, filtrar }: { gastos: Lancamento[]; base: Base; moeda: Moeda; meses: number; filtro?: string | null; filtrar?: (id: string | null) => void }) {
-  const linhas = [...base.categorias.map(c => ({ id: c.id as string | null, nome: c.nome })), { id: null, nome: 'Sem categoria' }]
-    .map(c => ({ ...c, v: -soma(gastos.filter(l => l.categoria_id === c.id)), lim: Number(base.limites.find(l => l.categoria_id === c.id && l.moeda === moeda)?.valor ?? 0) * meses }))
-    .filter(c => c.v !== 0 || c.lim).sort((a, b) => b.v - a.v)
+  const limite = (id: string) => Number(base.limites.find(l => l.categoria_id === id && l.moeda === moeda)?.valor ?? 0) * meses
+  const junta = (x: { v: number }[]) => x.reduce((s, y) => s + Math.round(y.v * 100), 0) / 100
+  const linhas = [
+    ...grupos(base.categorias).map(g => {
+      const subs = g.subs.map(c => ({ id: c.id, nome: c.nome, v: -soma(gastos.filter(l => l.categoria_id === c.id)), lim: limite(c.id) })).filter(c => c.v !== 0 || c.lim).sort((a, b) => b.v - a.v)
+      const com = subs.filter(c => c.lim) // só o que tem limite é comparado com a soma dos limites
+      return { id: g.id as string | null, nome: g.nome, v: junta(subs), lim: com.reduce((s, c) => s + c.lim, 0), contra: junta(com), fora: com.length ? subs.filter(c => !c.lim && c.v).map(c => c.nome) : [], subs: temSubs(g) ? subs : [] }
+    }),
+    { id: null, nome: 'Sem categoria', v: -soma(gastos.filter(l => !l.categoria_id)), lim: 0, contra: 0, fora: [] as string[], subs: [] },
+  ].filter(c => c.v !== 0 || c.lim).sort((a, b) => b.v - a.v)
   const maior = Math.max(1, ...linhas.map(l => l.v))
+  const linha = (c: { id: string | null; nome: string; v: number; lim: number; contra?: number; fora?: string[]; subs?: unknown[] }) => {
+    const gasto = c.contra ?? c.v, passou = c.lim > 0 && gasto > c.lim, sem = c.fora?.length ? `, sem contar ${c.fora.join(', ').replace(/, ([^,]*)$/, ' e $1')}` : ''
+    const corpo = <>
+      <span className="nome">{c.nome}</span><span className="num">{dinheiro(c.v, moeda)}</span>
+      <span className="barra" aria-hidden="true"><i className={passou ? 'passou' : ''} style={{ width: `${Math.min(100, Math.max(0, (c.lim ? gasto / c.lim : c.v / maior) * 100))}%` }} /></span>
+      {c.lim > 0 && <span className={`aviso${passou ? ' passou' : ''}`}>{passou ? `Passou ${dinheiro(gasto - c.lim, moeda)} do limite de ${dinheiro(c.lim, moeda, true)}` : `Restam ${dinheiro(c.lim - gasto, moeda)} de ${dinheiro(c.lim, moeda, true)}`}{sem}</span>}
+    </>
+    return filtrar && c.id ? <button aria-pressed={filtro === c.id} onClick={() => filtrar(filtro === c.id ? null : c.id)}>{corpo}</button> : <div>{corpo}</div>
+  }
   return (
     <ul className="categorias">{linhas.map(c => {
-      const passou = c.lim > 0 && c.v > c.lim
-      const corpo = <>
-        <span className="nome">{c.nome}</span><span className="num">{dinheiro(c.v, moeda)}</span>
-        <span className="barra" aria-hidden="true"><i className={passou ? 'passou' : ''} style={{ width: `${Math.min(100, Math.max(0, c.v / (c.lim || maior) * 100))}%` }} /></span>
-        {c.lim > 0 && <span className={`aviso${passou ? ' passou' : ''}`}>{passou ? `Passou ${dinheiro(c.v - c.lim, moeda)} do limite de ${dinheiro(c.lim, moeda, true)}` : `Restam ${dinheiro(c.lim - c.v, moeda)} de ${dinheiro(c.lim, moeda, true)}`}</span>}
-      </>
-      return <li key={c.id ?? '-'}>{filtrar && c.id ? <button aria-pressed={filtro === c.id} onClick={() => filtrar(filtro === c.id ? null : c.id)}>{corpo}</button> : <div>{corpo}</div>}</li>
+      const aberta = c.subs.length > 0 && (filtro === c.id || c.subs.some(s => s.id === filtro))
+      return <li key={c.id ?? '-'}>{linha(c)}{aberta && <ul className="subs">{c.subs.map(s => <li key={s.id}>{linha(s)}</li>)}</ul>}</li>
     })}</ul>
   )
 }

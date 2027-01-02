@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { comparar, de, estados as verEstados, media, mesDe, porMes, resumo, soma, type Estado } from './lib/analise'
 import { SEM } from './lib/assuntos'
 import { dinheiro, hoje, MESES } from './lib/dinheiro'
+import { grupoDe, grupos, temSubs } from './lib/grupos'
 import type { Lancamento, Moeda, Posicao } from './lib/tipos'
 import { Colunas, Legenda, Leitura, Mini, Tabela } from './Graficos'
 import { CartaoViagem, Entradas, Falta, Placar, PorConta, type Vista } from './partes'
@@ -50,24 +51,26 @@ export function Ano({ todos, ls, base, moeda, ano, lado, abrir, abrirViagem, abr
   )
 }
 
-/** Cada categoria com a evolução do ano; escolher uma abre as colunas dela, com a média. */
+/** Cada categoria com a evolução do ano; escolher uma abre as colunas dela, com a média, e as subcategorias. */
 function Categorias({ gastos, base, moeda, est, abrirCategoria }: { gastos: Lancamento[]; base: Vista['base']; moeda: Moeda; est: Estado[]; abrirCategoria: Vista['abrirCategoria'] }) {
-  const linhas = [...base.categorias.map(c => ({ id: c.id, nome: c.nome })), { id: SEM, nome: 'Sem categoria' }]
-    .map(c => { const v = porMes(gastos.filter(l => (l.categoria_id ?? SEM) === c.id)).map(x => -x || 0); return { ...c, v, total: v.reduce((a, b) => a + Math.round(b * 100), 0) / 100 } }).filter(c => c.v.some(x => x !== 0)).sort((a, b) => b.total - a.total)
-  const [id, setId] = useState(linhas[0]?.id), [sel, setSel] = useState<number | null>(null), [ponta, setPonta] = useState<number | null>(null), c = linhas.find(x => x.id === id) ?? linhas[0]
+  const conta = (id: string, nome: string, ids: string[]) => { const tem = new Set(ids), v = porMes(gastos.filter(l => tem.has(l.categoria_id ?? SEM))).map(x => -x || 0); return { id, nome, v, total: v.reduce((a, b) => a + Math.round(b * 100), 0) / 100 } }
+  const arruma = <T extends ReturnType<typeof conta>>(x: T[]) => x.filter(c => c.v.some(y => y !== 0)).sort((a, b) => b.total - a.total)
+  const linhas = arruma([...grupos(base.categorias).map(g => ({ ...conta(g.id, g.nome, g.subs.map(s => s.id)), subs: temSubs(g) ? arruma(g.subs.map(s => conta(s.id, s.nome, [s.id]))) : [] })), { ...conta(SEM, 'Sem categoria', [SEM]), subs: [] }])
+  const [id, setId] = useState(linhas[0]?.id), [sel, setSel] = useState<number | null>(null), [ponta, setPonta] = useState<number | null>(null), dona = linhas.find(x => x.id === id || x.subs.some(s => s.id === id)) ?? linhas[0], c = dona?.subs.find(s => s.id === id) ?? dona
   const foco = useRef<HTMLDivElement>(null)
   if (!c) return null
+  const botao = (x: { id: string; nome: string; v: number[]; total: number }) => <button aria-pressed={x.id === c.id} onClick={() => { setId(x.id); setSel(null); requestAnimationFrame(() => foco.current?.scrollIntoView({ block: 'nearest' })) }}><span className="nome">{x.nome}</span><Mini v={x.v} estados={est} /><span className="num">{dinheiro(x.total, moeda, true)}</span></button>
   const med = media(c.v, est), todos = -soma(gastos), m = ponta ?? sel ?? est.reduce((u, e, i) => e !== 'futuro' && c.v[i] > 0 ? i : u, 0)
   return (
     <section className="cartao g12 cats"><h2>Categorias ao longo do ano</h2>
-      <div className="cat-lista"><ul className="cat-linhas">{linhas.map(x => <li key={x.id}><button aria-pressed={x.id === c.id} onClick={() => { setId(x.id); setSel(null); requestAnimationFrame(() => foco.current?.scrollIntoView({ block: 'nearest' })) }}><span className="nome">{x.nome}</span><Mini v={x.v} estados={est} /><span className="num">{dinheiro(x.total, moeda, true)}</span></button></li>)}</ul></div>
+      <div className="cat-lista"><ul className="cat-linhas">{linhas.map(x => <li key={x.id}>{botao(x)}{x.id === dona.id && x.subs.length > 0 && <ul className="subs">{x.subs.map(s => <li key={s.id}>{botao(s)}</li>)}</ul>}</li>)}</ul></div>
       <div className="cat-foco" ref={foco}><h3 className="forte">{c.nome}</h3>
         <Colunas titulo={`Gasto com ${c.nome} em cada mês`} series={[{ nome: c.nome, cor: 'cor-saiu', v: c.v }]} estados={est} moeda={moeda} escolhido={m} escolher={setSel} apontar={setPonta} referencia={{ nome: 'média', v: med }} altura={220} />
         <Legenda itens={[...(med > 0 ? [{ nome: `Média de ${dinheiro(med, moeda, true)} por mês completo`, cor: 'cor-ref' }] : [])]} parcial={est.some((e, i) => e === 'parcial' && c.v[i] > 0)} />
         <Leitura titulo={`${MESES[m]}${est[m] === 'parcial' ? ', ainda incompleto' : ''}`} itens={[{ nome: 'Gasto', valor: dinheiro(c.v[m], moeda, true) }, { nome: 'No ano', valor: dinheiro(c.total, moeda, true) }, { nome: 'Do total', valor: `${(todos > 0 ? c.total / todos * 100 : 0).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%` }]}>
           <button onClick={() => abrirCategoria(c.id)}>Ver todos os gastos</button></Leitura>
       </div>
-      <div className="cat-tabela"><Tabela cab={['Categoria', ...MESES.filter((_, i) => est[i] !== 'futuro').map(n => n.slice(0, 3)), 'Ano']} linhas={linhas.map(x => [x.nome, ...x.v.filter((_, i) => est[i] !== 'futuro').map(y => dinheiro(y, moeda, true)), dinheiro(x.total, moeda, true)])} /></div>
+      <div className="cat-tabela"><Tabela cab={['Categoria', ...MESES.filter((_, i) => est[i] !== 'futuro').map(n => n.slice(0, 3)), 'Ano']} linhas={linhas.flatMap(x => [x, ...x.subs.map(s => ({ ...s, nome: `${x.nome}: ${s.nome}` }))]).map(x => [x.nome, ...x.v.filter((_, i) => est[i] !== 'futuro').map(y => dinheiro(y, moeda, true)), dinheiro(x.total, moeda, true)])} /></div>
     </section>
   )
 }
@@ -75,7 +78,7 @@ function Categorias({ gastos, base, moeda, est, abrirCategoria }: { gastos: Lanc
 /** Dois meses lado a lado: para a direita gastou mais, para a esquerda gastou menos. */
 function Comparar({ gastos, base, moeda, est, completos }: { gastos: Lancamento[]; base: Vista['base']; moeda: Moeda; est: Estado[]; completos: number[] }) {
   const [a, setA] = useState(completos[completos.length - 2]), [b, setB] = useState(completos[completos.length - 1]), [tudo, setTudo] = useState(false)
-  const nomes = new Map(base.categorias.map(c => [c.id, c.nome])), r = comparar(gastos, a, b), maior = Math.max(1, ...r.map(x => Math.abs(x.dif))), t = porMes(gastos).map(x => -x), dif = Math.round((t[b] - t[a]) * 100) / 100
+  const nomes = new Map(grupos(base.categorias).map(g => [g.id, g.nome])), r = comparar(gastos, a, b, grupoDe(base.categorias)), maior = Math.max(1, ...r.map(x => Math.abs(x.dif))), t = porMes(gastos).map(x => -x), dif = Math.round((t[b] - t[a]) * 100) / 100
   const escolha = (rotulo: string, v: number, mudar: (m: number) => void) => <label>{rotulo}<select value={v} onChange={e => mudar(+e.target.value)}>{MESES.map((n, i) => est[i] === 'futuro' ? null : <option key={n} value={i}>{n}{est[i] === 'parcial' ? ' (incompleto)' : ''}</option>)}</select></label>
   const vistos = r.filter(x => x.dif !== 0)
   return (

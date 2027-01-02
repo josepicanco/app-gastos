@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { acumulado, de, estados, type Estado } from './lib/analise'
 import { dinheiro, hoje, MESES, p2 } from './lib/dinheiro'
+import { escolha } from './lib/grupos'
 import type { Lancamento, Moeda } from './lib/tipos'
 import { Legenda, Ritmo } from './Graficos'
 import { CartaoViagem, Entradas, Falta, Placar, PorCategoria, PorConta, type Vista } from './partes'
@@ -26,9 +27,9 @@ function RitmoDoMes({ gastos, antes, ano, mes, moeda, estado, estadoAntes, ultim
 export function Mes({ todos, ls, base, moeda, ano, mes, lado, ano12, antes, editar, abrirViagem, abrirCategoria, aoMudar, verPrevisao }: Vista & { verPrevisao: () => void; mes: number; editar: (l: Lancamento) => void; aoMudar: () => Promise<void> }) {
   const [filtro, setFiltro] = useState<string | null>(null), [ver, setVer] = useState<'saidas' | 'entradas' | 'tudo'>('saidas'), [busca, setBusca] = useState('')
   const contas = new Map(base.contas.map(c => [c.id, c])), cats = new Map(base.categorias.map(c => [c.id, c.nome]))
-  const gastos = de(ls, 'gasto'), b = busca.trim().toLowerCase(), ym = `${ano}-${p2(mes)}`
+  const gastos = de(ls, 'gasto'), alvo = filtro ? escolha(filtro, base.categorias) : null, b = busca.trim().toLowerCase(), ym = `${ano}-${p2(mes)}`
   const passa = (l: Lancamento) => ver === 'tudo' || (ver === 'saidas' ? l.natureza === 'gasto' || (l.natureza === 'repasse' && l.valor < 0 && lado !== 'tudo') : l.natureza === 'receita' || (l.natureza === 'repasse' && l.valor > 0 && lado !== 'tudo'))
-  const lista = (filtro ? gastos : ls.filter(passa)).filter(l => (!filtro || l.categoria_id === filtro) && (!b || l.descricao.toLowerCase().includes(b)))
+  const lista = (filtro ? gastos : ls.filter(passa)).filter(l => (!filtro || alvo?.ids.has(l.categoria_id ?? '')) && (!b || l.descricao.toLowerCase().includes(b)))
   const dias = [...new Set(lista.map(l => l.data))]
   const rotulo = (l: Lancamento) => l.natureza === 'gasto' ? cats.get(l.categoria_id ?? '') ?? 'Sem categoria' : l.natureza === 'receita' ? 'Entrada' : l.natureza === 'repasse' ? (l.valor < 0) === (contas.get(l.conta_id)?.titular === 'empresa') ? 'Da empresa para você' : 'De você para a empresa' : 'Não conta'
   const minhas = base.contas.filter(c => c.moeda === moeda && c.tipo !== 'dinheiro' && (lado === 'tudo' || c.titular === lado)), est = estados(minhas, base.importacoes, ano, hoje()), agora = ym === hoje().slice(0, 7)
@@ -49,7 +50,7 @@ export function Mes({ todos, ls, base, moeda, ano, mes, lado, ano12, antes, edit
         <Entradas {...{ ls, moeda }} />
       </div>
       <section className="cartao">
-        <div className="cab"><h2>{filtro ? cats.get(filtro) : 'Lançamentos'}</h2>{filtro && <button className="texto" onClick={() => setFiltro(null)}>Ver todas</button>}</div>
+        <div className="cab"><h2>{alvo ? alvo.nome : 'Lançamentos'}</h2>{filtro && <button className="texto" onClick={() => setFiltro(null)}>Ver todas</button>}</div>
         {filtro && <button onClick={() => abrirCategoria(filtro)}>Ver os gastos de todos os meses</button>}
         {!filtro && <Opcoes rotulo="Mostrar" valor={ver} mudar={setVer} itens={[['saidas', 'Saídas'], ['entradas', 'Entradas'], ['tudo', 'Tudo']]} />}
         {ls.length > 12 && <input type="search" aria-label="Buscar" placeholder="Buscar" value={busca} onChange={e => setBusca(e.target.value)} />}
