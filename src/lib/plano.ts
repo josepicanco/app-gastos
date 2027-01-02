@@ -91,7 +91,8 @@ export function planoDoAno(base: DaBase, gastos: Lancamento[], receitas: Lancame
     dela.filter(i => i.plano?.direto).forEach(i => i.meses.forEach((v, m) => { if (zero + m <= agora && !ls.some(x => absoluto(x.l.data) === zero + m && combina(i.plano!.padrao, x.l.descricao))) re[m] += cent(v) }))
     const certo = zeros().map((_, m) => de('certo', m) + par[m]), suposto = zeros().map((_, m) => de('suposicao', m)), media = par.map(p => Math.max(0, med - p)), previsto = certo.map((v, m) => v + suposto[m] + media[m])
     const t = base.limites.find(l => l.categoria_id === c.id && l.moeda === 'BRL'), teto = t ? Number(t.valor) : null
-    const meta = previsto.map((v, m) => fixa || teto === null ? v : Math.max(cent(teto), certo[m])), r = (v: Doze) => v.map(x => x / 100)
+    // a meta nunca fica acima da previsão nem abaixo do que já está comprometido
+    const meta = previsto.map((v, m) => fixa || teto === null ? v : Math.max(Math.min(cent(teto), v), certo[m])), r = (v: Doze) => v.map(x => x / 100)
     return { id: c.id, nome: c.nome, antes: r(a), pontual: r(po), certo: r(certo), media: r(media), suposto: r(suposto), previsto: r(previsto), meta: r(meta), real: r(re), teto, fixa, aparte }
   }).filter(x => [x.antes, x.pontual, x.previsto, x.meta, x.real].some(v => v.some(y => y !== 0)))
 

@@ -28,7 +28,7 @@ it('parcelas futuras: seguem a última vista, não somam à média e seguram a m
   const ls = [g('2026-11-20', 150, 'me', 'Loja - Parcela 1/4'), g('2026-12-18', 150.01, 'me', 'Loja - Parcela 2/4'), g('2026-12-20', 30, 'me', 'Tarde - Parcela 1/2'), g('2026-05-10', 9, 'me', 'Antiga - Parcela 1/12')]
   const p = planoDoAno(limpa, ls, [], 2027, '2027-01-02'), me = acha(p, 'me')
   expect(me.certo.slice(0, 3)).toEqual([150.01, 180.01, 0]) // a comprada depois do fechamento (dia 18) cai um mês mais tarde
-  expect(me.previsto[0]).toBe(150.01); expect(me.meta[0]).toBe(150.01); expect(me.meta[2]).toBe(90)
+  expect(me.previsto[0]).toBe(150.01); expect(me.meta[0]).toBe(150.01); expect(me.meta[2]).toBe(28.25) // média de 2026, abaixo da meta de 90
 })
 it('a previsão de um mês não muda quando a parcela dele aparece', () => {
   const ls = [g('2026-12-18', 50, 'me', 'Loja - Parcela 1/3')], antes = acha(planoDoAno(limpa, ls, [], 2027, '2027-01-02'), 'me')
