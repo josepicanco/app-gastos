@@ -45,7 +45,7 @@ export function Mes({ todos, ls, base, moeda, ano, mes, lado, ano12, antes, edit
         {agora && <Tenho {...{ base, lado, aoMudar }} />}
         {gastos.length > 0 && <RitmoDoMes {...{ gastos, antes: passado, ano, mes, moeda }} estado={est[mes - 1]} estadoAntes={mes > 1 ? est[mes - 2] : estados(minhas, base.importacoes, ano - 1, hoje())[11]} ultimo={Math.max(...ls.map(l => +l.data.slice(8)))} />}
         {lado !== 'empresa' && base.viagens.filter(v => v.inicio.slice(0, 7) <= ym && v.fim.slice(0, 7) >= ym).map(v => <CartaoViagem key={v.id} v={v} abrir={abrirViagem} />)}
-        {gastos.length > 0 && <section className="cartao"><h2>Saídas por categoria</h2><PorCategoria {...{ gastos, base: lado === 'pessoal' ? base : { ...base, limites: [] }, moeda, filtro }} meses={1} filtrar={setFiltro} /></section>}
+        {gastos.length > 0 && <section className="cartao"><h2>Saídas por categoria</h2><PorCategoria {...{ gastos, base: lado === 'empresa' ? { ...base, limites: [] } : base, moeda, filtro }} meses={1} filtrar={setFiltro} /></section>}
         <PorConta {...{ ls, base, moeda }} />
         <Entradas {...{ ls, moeda }} />
       </div>

@@ -145,3 +145,12 @@ main > .opcoes [aria-pressed=true] { background: light-dark(#fff, #2f3a34) }
   .cat-tabela { order: 1 } .mudou li { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr) 96px; align-items: center } .mudou .cabo { grid-area: 1/2 } .mudou .num { grid-area: 1/3; text-align: right }
   .folha { margin: auto; border-radius: 20px }
 }
+
+/* metas do ano */
+.cor-antes { --c: var(--fraca); background: var(--c); fill: var(--c) }
+.mes-plano { justify-content: space-between } .mes-plano h2 { color: var(--tinta) }
+.linha { display: block } .lista-simples .linha { line-height: 1.3 } .lista-simples .texto { min-height: 32px; padding: 0; font-variant-numeric: tabular-nums } .lista-simples .perigo { color: var(--alerta) }
+.metas .lista-simples, .marcas { color: var(--tinta) } .marcas { display: grid; gap: 12px } .marcas .marcar { color: var(--tinta); font-size: 1rem }
+.plano summary, .plano button { align-items: center } .plano button { width: 100%; min-height: 60px; padding: 8px 0; border: 0; background: none; display: grid; grid-template-columns: minmax(0, 1fr) 18px; gap: 10px; text-align: left } .plano button svg { width: 18px; height: 18px; color: var(--fraca) } .plano summary { grid-template-columns: minmax(0, 1fr) 18px } .plano .subs { margin-left: 4px } .plano .subs li + li { border-top: 1px solid var(--linha) } .plano .subs .nome { font-weight: 400 }
+.numeros { display: grid; gap: 4px; min-width: 0 } .quatro { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; font-variant-numeric: tabular-nums; font-size: .92rem } .quatro b { font-weight: 650 } .numeros .barra { display: block; margin-top: 2px }
+.tabela tr.sim > * { background: var(--campo) } .tabela .perigo { color: var(--alerta) } .tabela .mais { color: var(--acao) }
