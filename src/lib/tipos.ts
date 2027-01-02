@@ -23,7 +23,16 @@ export interface Ligacao { conta_id: string; item: string; externa: string; nome
 export interface Previsto {
   id: string; conta_id: string; para_conta_id: string | null; descricao: string; valor: number; tipo: 'fixo' | 'estimativa'
   inicio: string; mensal: boolean; vezes: number | null; fim: string | null; pulados: string[]; padrao: string | null; situacao: 'ativo' | 'recusado'
+  /** com categoria, entra no plano do ano como valor certo */
+  categoria_id?: string | null
 }
+/** Uma parte do plano do ano, com valor por mês. Sem categoria, é entrada de dinheiro. */
+export interface Plano {
+  id: string; categoria_id: string | null; descricao: string; valor: number; inicio: string; meses: number
+  tipo: 'certo' | 'suposicao' | 'fora'; troca_media: boolean; padrao: string | null; direto: boolean; na_meta: boolean; nota: string | null
+}
+/** O que aconteceu uma vez só e fica fora da comparação: uma subcategoria inteira ou um lançamento. */
+export interface Pontual { categoria_id: string | null; lancamento_id: string | null; motivo: string }
 /** Entre dois saldos informados, o que os lançamentos não explicam. */
 export interface Conferencia { conta_id: string; de: string; ate: string; diferenca: number }
 /** Linha lida de um arquivo, antes de receber categoria. Valor em centavos: negativo sai, positivo entra. */

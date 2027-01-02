@@ -15,8 +15,8 @@ export function Ajustes({ base, moeda, mudarMoeda, moedas, aoMudar }: { base: Ba
   return (
     <>
       <section className="cartao">
-        <h2>Limite por mês</h2>
-        <p>Vale para os gastos pessoais. O limite de uma categoria é a soma do que está nas subcategorias dela.</p>
+        <h2>Meta por mês</h2>
+        <p>É o limite de gasto de cada subcategoria, pessoal e empresa juntos. A mesma meta aparece em Gastos, mês a mês.</p>
         {moedas.length > 1 && <Opcoes rotulo="Moeda" valor={moeda} mudar={mudarMoeda} itens={moedas.map(m => [m, NOME_MOEDA[m]])} />}
         {gs.map(g => { const total = g.subs.reduce((s, c) => s + Math.round(Number(limite(c.id) ?? 0) * 100), 0) / 100; return <div key={g.id + moeda} className="limite-grupo">
         {temSubs(g) && <h3 className="forte"><span>{g.nome}</span><span className="num">{total ? dinheiro(total, moeda, true) : 'Sem limite'}</span></h3>}
